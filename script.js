@@ -20,6 +20,7 @@
     levelTime: 75,
     targetIndex: 0,
     selectedIndex: null,
+    movingIndex: null,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
     ripples: [],
@@ -28,10 +29,10 @@
   };
 
   const plants = [
-    { id: "BOT-01", x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", charge: 82, measured: false },
-    { id: "BOT-02", x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", charge: 68, measured: false },
-    { id: "BOT-03", x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", charge: 91, measured: false },
-    { id: "BOT-04", x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", charge: 74, measured: false }
+    { id: "BOT-01", x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", charge: 82, measured: false, railId: "A", elevation: null, fromX: 245, fromY: 245, targetX: 245, targetY: 245, moveProgress: 1 },
+    { id: "BOT-02", x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", charge: 68, measured: false, railId: null, elevation: null, fromX: 490, fromY: 310, targetX: 490, targetY: 310, moveProgress: 1 },
+    { id: "BOT-03", x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", charge: 91, measured: false, railId: null, elevation: null, fromX: 745, fromY: 220, targetX: 745, targetY: 220, moveProgress: 1 },
+    { id: "BOT-04", x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", charge: 74, measured: false, railId: "C", elevation: null, fromX: 1010, fromY: 285, targetX: 1010, targetY: 285, moveProgress: 1 }
   ];
 
   const measurementRails = [
@@ -68,11 +69,21 @@
     state.levelTime = 75;
     state.targetIndex = 0;
     state.selectedIndex = null;
+    state.movingIndex = null;
     state.player = { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 };
     state.particles = [];
     state.ripples = [];
     state.readingsList = [];
-    plants.forEach(p => p.measured = false);
+    plants.forEach(p => {
+      p.measured = false;
+      p.moveProgress = 1;
+      p.fromX = p.x;
+      p.fromH = p.h;
+      p.targetX = p.x;
+      p.targetH = p.h;
+      p.railId = null;
+      p.elevation = null;
+    });
     startPanel.classList.add("hidden");
     resultPanel.classList.add("hidden");
   }
@@ -117,6 +128,22 @@
     state.particles = state.particles.filter(part => part.life > 0);
     state.ripples.forEach(r => r.life -= dt);
     state.ripples = state.ripples.filter(r => r.life > 0);
+
+    plants.forEach(plant => {
+      if (plant.moveProgress < 1) {
+        plant.moveProgress = Math.min(1, plant.moveProgress + dt * 1.15);
+        const eased = plant.moveProgress * plant.moveProgress * (3 - 2 * plant.moveProgress);
+        plant.x = plant.fromX + (plant.targetX - plant.fromX) * eased;
+        plant.h = plant.fromH + (plant.targetH - plant.fromH) * eased;
+
+        if (plant.moveProgress >= 1) {
+          plant.x = plant.targetX;
+          plant.h = plant.targetH;
+          state.movingIndex = null;
+          burst(plant.x, plant.base - plant.h, 12, "#f3df91");
+        }
+      }
+    });
 
     state.targetIndex = plants.reduce((best, plant, i) => {
       const old = plants[best];
@@ -173,6 +200,32 @@
     }
   }
 
+  function moveSelectedToRail(canvasX, canvasY) {
+    if (state.selectedIndex === null) return false;
+
+    const rail = measurementRails.find(candidate =>
+      canvasX >= candidate.leftBound && canvasX <= candidate.rightBound
+      && canvasY >= candidate.top && canvasY <= candidate.bottom
+    );
+    if (!rail) return false;
+
+    const plant = plants[state.selectedIndex];
+    const clampedY = Math.max(rail.top, Math.min(rail.bottom - 10, canvasY));
+    const targetElevation = canvasYToElevation(clampedY, rail);
+
+    plant.fromX = plant.x;
+    plant.fromH = plant.h;
+    plant.targetX = rail.x;
+    plant.targetH = plant.base - clampedY;
+    plant.moveProgress = 0;
+    plant.railId = rail.id;
+    plant.elevation = targetElevation;
+    state.movingIndex = state.selectedIndex;
+
+    burst(rail.x, clampedY, 14, "#e9d98a");
+    return true;
+  }
+
   function burst(x, y, count, color = "#dfc978") {
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -222,7 +275,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145; x < 1200; x += 190) {
+    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -543,7 +596,9 @@
     const canvasX = (event.clientX - rect.left) / rect.width * BASE_W;
     const canvasY = (event.clientY - rect.top) / rect.height * BASE_H;
 
-    selectNodeAt(canvasX, canvasY);
+    if (!moveSelectedToRail(canvasX, canvasY)) {
+      selectNodeAt(canvasX, canvasY);
+    }
     lockReading();
   });
 
