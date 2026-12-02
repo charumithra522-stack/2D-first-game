@@ -7,6 +7,12 @@
   const resultPanel = document.getElementById("resultPanel");
   const startButton = document.getElementById("startButton");
   const restartButton = document.getElementById("restartButton");
+  const gameControls = document.getElementById("gameControls");
+  const pauseButton = document.getElementById("pauseButton");
+  const resumeButton = document.getElementById("resumeButton");
+  const hudRestartButton = document.getElementById("hudRestartButton");
+  const soundButton = document.getElementById("soundButton");
+  const soundIcon = document.getElementById("soundIcon");
 
   const BASE_W = 1280;
   const BASE_H = 720;
@@ -23,6 +29,8 @@
     movingIndex: null,
     collisionWarning: null,
     warningTimer: 0,
+    movementCount: 0,
+    soundEnabled: true,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
     ripples: [],
@@ -69,6 +77,7 @@
     state.score = 0;
     state.readings = 0;
     state.levelTime = 75;
+    state.movementCount = 0;
     state.targetIndex = 0;
     state.selectedIndex = null;
     state.movingIndex = null;
@@ -88,6 +97,9 @@
     });
     startPanel.classList.add("hidden");
     resultPanel.classList.add("hidden");
+    gameControls.classList.remove("hidden");
+    pauseButton.classList.remove("hidden");
+    resumeButton.classList.add("hidden");
   }
 
   function startGame() { resetGame(); }
@@ -101,6 +113,7 @@
       ? "Every specimen is linked. The conservatory's botanical network is glowing once more."
       : `${state.readings} of ${plants.length} specimens were linked before the field period ended.`;
     resultPanel.classList.remove("hidden");
+    gameControls.classList.add("hidden");
   }
 
   function update(dt) {
@@ -220,7 +233,7 @@
     const clampedY = Math.max(rail.top, Math.min(rail.bottom - 10, canvasY));
     const targetElevation = canvasYToElevation(clampedY, rail);
 
-    if (!validateRailDestination(plant, rail, clampedY)) {
+    if (!validateRailDestination(plant, rail, targetY)) {
       burst(rail.x, clampedY, 10, "#cf604f");
       return true;
     }
@@ -230,6 +243,7 @@
     plant.targetX = rail.x;
     plant.targetH = plant.base - clampedY;
     plant.moveProgress = 0;
+    state.movementCount += 1;
     plant.railId = rail.id;
     plant.elevation = targetElevation;
     state.movingIndex = state.selectedIndex;
@@ -456,70 +470,40 @@
   function drawHUD() {
     if (state.mode !== "playing") return;
 
-    ctx.fillStyle = "rgba(28,60,48,.78)";
-    roundedRect(35, 28, 250, 48, 24); ctx.fill();
-    ctx.fillStyle = "#e9dfba";
-    ctx.font = "600 11px DM Sans";
-    ctx.textAlign = "left";
-    ctx.fillText("SPECIMENS", 58, 47);
-    ctx.fillText(`${state.readings} / ${plants.length}`, 58, 65);
+    ctx.fillStyle = "rgba(28,60,48,.90)";
+    roundedRect(35, 638, 1210, 58, 14); ctx.fill();
 
-    ctx.fillStyle = "rgba(28,60,48,.78)";
-    roundedRect(995, 28, 250, 48, 24); ctx.fill();
-    ctx.fillStyle = "#e9dfba";
-    ctx.textAlign = "right";
-    ctx.fillText("FIELD PERIOD", 1222, 47);
-    ctx.fillText(`${Math.ceil(state.levelTime)} SEC`, 1222, 65);
-
-    const plant = plants[state.targetIndex];
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(244,237,218,.92)";
-    roundedRect(472, 640, 336, 54, 27); ctx.fill();
-    ctx.fillStyle = "#496657";
-    ctx.font = "600 12px DM Sans";
-    ctx.fillText(plant.name.toUpperCase(), 640, 663);
-    ctx.fillStyle = plant.measured ? "#7b966e" : "#9b9168";
-    ctx.font = "500 10px DM Sans";
-    const rail = measurementRails.reduce((nearest, candidate) =>
-      Math.abs(candidate.x - plant.x) < Math.abs(nearest.x - plant.x) ? candidate : nearest,
-    measurementRails[0]);
-    const elevation = canvasYToElevation(plant.base - plant.h, rail);
-    ctx.fillText(plant.measured
-      ? `READING VERIFIED · RAIL ${plant.railId} · ${plant.elevation.toFixed(1)} m`
-      : `ALIGN LASER WITH CROWN · RAIL ${rail.id} · ${elevation.toFixed(1)} m`, 640, 681);
+    const railOccupancy = measurementRails.map(rail =>
+      `${rail.id}:${plants.filter(plant => plant.railId === rail.id).length}`
+    ).join("  ");
 
     ctx.fillStyle = "#f1d77f";
-    ctx.font = "700 13px DM Sans";
+    ctx.font = "700 11px DM Sans";
     ctx.textAlign = "left";
-    ctx.fillText(`SURVEY ${state.score}`, 48, 680);
+    ctx.fillText(`SCORE ${state.score}`, 58, 661);
+    ctx.fillText(`MOVES ${state.movementCount}`, 180, 661);
+    ctx.fillStyle = "#e9dfba";
+    ctx.font = "600 10px DM Sans";
+    ctx.fillText(`RAILS ${railOccupancy}`, 58, 682);
 
+    ctx.fillStyle = "#d8e1b9";
+    ctx.textAlign = "center";
     if (state.selectedIndex !== null) {
       const selected = plants[state.selectedIndex];
-      const selectedRail = measurementRails.reduce((nearest, candidate) =>
-        Math.abs(candidate.x - selected.x) < Math.abs(nearest.x - selected.x) ? candidate : nearest,
-      measurementRails[0]);
+      const selectedRail = measurementRails.find(rail => rail.id === selected.railId)
+        || measurementRails.reduce((nearest, candidate) =>
+          Math.abs(candidate.x - selected.x) < Math.abs(nearest.x - selected.x) ? candidate : nearest,
+        measurementRails[0]);
       const selectedElevation = canvasYToElevation(selected.base - selected.h, selectedRail);
-
-      ctx.fillStyle = "rgba(244,237,218,.94)";
-      roundedRect(35, 88, 250, 66, 12); ctx.fill();
-      ctx.fillStyle = "#496657";
-      ctx.textAlign = "left";
-      ctx.font = "700 11px DM Sans";
-      ctx.fillText(`NODE ${selected.id}`, 54, 109);
-      ctx.font = "600 10px DM Sans";
-      ctx.fillStyle = "#71836b";
-      ctx.fillText(`CHARGE ${selected.charge}%  ·  RAIL ${selectedRail.id}`, 54, 128);
-      ctx.fillText(`ELEVATION ${selectedElevation.toFixed(1)} m`, 54, 145);
+      ctx.fillText(`SELECTED ${selected.id}  ·  ${selected.polarity.toUpperCase()} ${selected.charge}%  ·  RAIL ${selectedRail.id}  ·  ${selectedElevation.toFixed(1)} m`, 640, 661);
+    } else {
+      ctx.fillText("SELECT A BOTANICAL NODE", 640, 661);
     }
 
-    if (state.collisionWarning) {
-      ctx.fillStyle = "rgba(145,62,53,.94)";
-      roundedRect(365, 82, 550, 48, 12); ctx.fill();
-      ctx.fillStyle = "#fff1d6";
-      ctx.textAlign = "center";
-      ctx.font = "700 11px DM Sans";
-      ctx.fillText(`⚠ ${state.collisionWarning.message}`, 640, 111);
-    }
+    ctx.fillStyle = "#e9dfba";
+    ctx.textAlign = "right";
+    ctx.fillText(`STATUS ${state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
+    ctx.fillText(`TIME ${Math.max(0, Math.ceil(state.levelTime))}s`, 1222, 682);
   }
 
   function drawEffects() {
@@ -646,6 +630,28 @@
   window.addEventListener("resize", resize);
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", startGame);
+  hudRestartButton.addEventListener("click", startGame);
+
+  pauseButton.addEventListener("click", () => {
+    if (state.mode !== "playing") return;
+    state.mode = "paused";
+    pauseButton.classList.add("hidden");
+    resumeButton.classList.remove("hidden");
+  });
+
+  resumeButton.addEventListener("click", () => {
+    if (state.mode !== "paused") return;
+    state.mode = "playing";
+    resumeButton.classList.add("hidden");
+    pauseButton.classList.remove("hidden");
+  });
+
+  soundButton.addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    soundIcon.textContent = state.soundEnabled ? "♪" : "×";
+    soundButton.setAttribute("aria-label", state.soundEnabled ? "Mute sound" : "Enable sound");
+    soundButton.title = state.soundEnabled ? "Mute sound" : "Enable sound";
+  });
 
   canvas.addEventListener("pointermove", event => {
     if (state.mode !== "playing") return;

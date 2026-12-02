@@ -160,10 +160,45 @@ kbd {
 .result-score strong { font-family: "Cormorant Garamond", serif; font-size: 64px; line-height: .8; }
 .result-score span { margin-top: 10px; color: #71836b; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
 
+.game-controls {
+  position: absolute;
+  top: 28px;
+  right: 28px;
+  z-index: 20;
+  display: flex;
+  gap: 7px;
+  padding: 6px;
+  border: 1px solid rgba(235,222,179,.38);
+  border-radius: 24px;
+  background: rgba(28,60,48,.82);
+  box-shadow: 0 8px 24px rgba(20,48,38,.18);
+  backdrop-filter: blur(8px);
+  transition: opacity .2s ease;
+}
+.game-controls.hidden { opacity: 0; pointer-events: none; }
+.hud-button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(240,229,190,.28);
+  border-radius: 50%;
+  background: rgba(244,237,218,.09);
+  color: #eee4c2;
+  font-family: "DM Sans", sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .16s ease, transform .16s ease;
+}
+.hud-button:hover { background: rgba(244,237,218,.21); transform: translateY(-1px); }
+.hud-button.hidden { display: none; }
+
 @media (max-width: 700px), (max-height: 500px) {
   .overlay-panel { min-height: 300px; padding: 24px 30px; }
   .panel-emblem { display: none; }
   h1 { font-size: 42px; }
   .intro { margin: 14px 0 10px; }
   .instructions { display: none; }
+  .game-controls { top: 10px; right: 10px; }
+  .hud-button { width: 30px; height: 30px; }
 }
