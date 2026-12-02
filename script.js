@@ -33,6 +33,24 @@
     { x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", measured: false }
   ];
 
+  const measurementRails = [
+    { id: "A", x: 320, leftBound: 304, rightBound: 336, top: 205, bottom: 550, minElevation: 0, maxElevation: 20 },
+    { id: "B", x: 640, leftBound: 624, rightBound: 656, top: 205, bottom: 550, minElevation: 0, maxElevation: 20 },
+    { id: "C", x: 960, leftBound: 944, rightBound: 976, top: 205, bottom: 550, minElevation: 0, maxElevation: 20 }
+  ];
+
+  function canvasYToElevation(y, rail) {
+    const clampedY = Math.max(rail.top, Math.min(rail.bottom, y));
+    const ratio = (rail.bottom - clampedY) / (rail.bottom - rail.top);
+    return rail.minElevation + ratio * (rail.maxElevation - rail.minElevation);
+  }
+
+  function elevationToCanvasY(elevation, rail) {
+    const clampedElevation = Math.max(rail.minElevation, Math.min(rail.maxElevation, elevation));
+    const ratio = (clampedElevation - rail.minElevation) / (rail.maxElevation - rail.minElevation);
+    return rail.bottom - ratio * (rail.bottom - rail.top);
+  }
+
   function resize() {
     const shell = canvas.parentElement.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -117,6 +135,12 @@
     const distance = Math.hypot(tipX - targetX, tipY - targetY);
 
     if (distance < 155) {
+      const rail = measurementRails.reduce((nearest, candidate) =>
+        Math.abs(candidate.x - targetX) < Math.abs(nearest.x - targetX) ? candidate : nearest,
+      measurementRails[0]);
+      const elevation = canvasYToElevation(targetY, rail);
+      plant.elevation = elevation;
+      plant.railId = rail.id;
       plant.measured = true;
       state.readings++;
       const accuracy = Math.max(20, Math.round(100 - distance / 1.55));
@@ -316,7 +340,13 @@
     ctx.fillText(plant.name.toUpperCase(), 640, 663);
     ctx.fillStyle = plant.measured ? "#7b966e" : "#9b9168";
     ctx.font = "500 10px DM Sans";
-    ctx.fillText(plant.measured ? "READING VERIFIED" : "ALIGN LASER WITH CROWN", 640, 681);
+    const rail = measurementRails.reduce((nearest, candidate) =>
+      Math.abs(candidate.x - plant.x) < Math.abs(nearest.x - plant.x) ? candidate : nearest,
+    measurementRails[0]);
+    const elevation = canvasYToElevation(plant.base - plant.h, rail);
+    ctx.fillText(plant.measured
+      ? `READING VERIFIED · RAIL ${plant.railId} · ${plant.elevation.toFixed(1)} m`
+      : `ALIGN LASER WITH CROWN · RAIL ${rail.id} · ${elevation.toFixed(1)} m`, 640, 681);
 
     ctx.fillStyle = "#f1d77f";
     ctx.font = "700 13px DM Sans";
@@ -338,79 +368,60 @@
     });
   }
 
-  function drawMeasurementShaft(x, baseY, height) {
-    ctx.save();
-    ctx.shadowColor = "rgba(219,205,139,.28)";
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = "rgba(223,215,168,.34)";
-    ctx.fillStyle = "rgba(235,228,183,.08)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 10]);
-    ctx.beginPath(); ctx.moveTo(x, baseY); ctx.lineTo(x, baseY - height); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillRect(x - 18, baseY - height - 8, 36, 12);
-    ctx.strokeRect(x - 18, baseY - height - 8, 36, 12);
-    ctx.restore();
+  function drawMeasurementRail(rail) {
+    const { x, leftBound, rightBound, top, bottom } = rail;
 
-    ctx.fillStyle = "rgba(55,87,69,.72)";
-    ctx.font = "600 9px DM Sans";
-    ctx.textAlign = "center";
-    for (let y = baseY - 25; y > baseY - height; y -= 38) {
-      ctx.fillRect(x - 8, y, 16, 1);
-    }
-  }
-
-  function drawVines() {
     ctx.save();
-    ctx.strokeStyle = "#557454";
+    ctx.shadowColor = "rgba(233,222,166,.25)";
+    ctx.shadowBlur = 10;
+
+    const glass = ctx.createLinearGradient(leftBound, 0, rightBound, 0);
+    glass.addColorStop(0, "rgba(225,235,203,.04)");
+    glass.addColorStop(.5, "rgba(239,244,216,.18)");
+    glass.addColorStop(1, "rgba(190,211,192,.05)");
+    ctx.fillStyle = glass;
+    ctx.fillRect(leftBound, top - 12, rightBound - leftBound, bottom - top + 24);
+
+    ctx.strokeStyle = "rgba(211,201,150,.82)";
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(18, 105); ctx.bezierCurveTo(85, 170, 42, 260, 112, 330); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(1262, 116); ctx.bezierCurveTo(1190, 190, 1228, 280, 1160, 348); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(leftBound, top); ctx.lineTo(leftBound, bottom); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rightBound, top); ctx.lineTo(rightBound, bottom); ctx.stroke();
 
-    for (let i = 0; i < 8; i++) {
-      const y = 145 + i * 26;
-      drawLeaf(42 + (i % 3) * 11, y, .42, i % 2 ? .9 : -2.2, i % 2 ? "#66845d" : "#496e51");
-      const rx = 1238 - (i % 3) * 10;
-      drawLeaf(rx, y + 8, .42, i % 2 ? -2.2 : .9, i % 2 ? "#496e51" : "#66845d");
-    }
-    ctx.restore();
-  }
-
-  function drawFlower(x, y, size, color) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(state.time + x) * .08);
-    ctx.fillStyle = "#4e7453";
-    ctx.fillRect(-1, 8, 2, 48);
-    ctx.fillStyle = color;
-    for (let i = 0; i < 5; i++) {
-      const angle = i * Math.PI * 2 / 5;
-      ctx.beginPath(); ctx.ellipse(Math.cos(angle) * size, Math.sin(angle) * size, size * .55, size, angle, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = "#dfca75";
-    ctx.beginPath(); ctx.arc(0, 0, size * .38, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-
-  function drawScientificEquipment() {
-    ctx.save();
-    ctx.shadowColor = "rgba(34,64,51,.22)";
-    ctx.shadowBlur = 8;
-    ctx.fillStyle = "#b2ab82";
-    roundedRect(1090, 492, 118, 70, 5); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#6d8064";
-    ctx.fillRect(1103, 505, 92, 44);
-    ctx.fillStyle = "#d7e0b7";
-    ctx.fillRect(1112, 514, 74, 26);
-    ctx.fillStyle = "#4b6755";
+    ctx.fillStyle = "rgba(77,104,78,.88)";
     ctx.font = "700 10px DM Sans";
     ctx.textAlign = "center";
-    ctx.fillText("HYP/ 04", 1149, 531);
+    ctx.fillText(`RAIL ${rail.id}`, x, top - 20);
 
-    ctx.strokeStyle = "#907d58";
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(115, 548); ctx.lineTo(115, 500); ctx.lineTo(170, 500); ctx.stroke();
-    ctx.fillStyle = "rgba(218,229,203,.68)";
-    ctx.beginPath(); ctx.ellipse(145, 496, 28, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.textAlign = "right";
+    ctx.font = "600 9px DM Sans";
+    for (let meter = rail.maxElevation; meter >= rail.minElevation; meter -= 1) {
+      const y = elevationToCanvasY(meter, rail);
+      const major = meter % 5 === 0;
+      ctx.strokeStyle = major ? "rgba(228,216,160,.92)" : "rgba(228,216,160,.55)";
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(leftBound - (major ? 9 : 5), y); ctx.lineTo(leftBound, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(rightBound, y); ctx.lineTo(rightBound + (major ? 9 : 5), y); ctx.stroke();
+
+      if (major) {
+        ctx.fillStyle = "rgba(54,87,67,.9)";
+        ctx.fillText(`${meter}m`, leftBound - 13, y + 3);
+        ctx.textAlign = "left";
+        ctx.fillText(`${meter}`, rightBound + 13, y + 3);
+        ctx.textAlign = "right";
+      }
+    }
+
+    ctx.strokeStyle = "rgba(242,231,180,.66)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 7]);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(215,195,118,.92)";
+    ctx.beginPath(); ctx.arc(x, top - 12, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(48,78,61,.92)";
+    ctx.fillRect(leftBound - 9, bottom - 4, 18, 8);
+    ctx.fillRect(rightBound - 9, bottom - 4, 18, 8);
     ctx.restore();
   }
 
@@ -418,8 +429,8 @@
     ctx.clearRect(0, 0, BASE_W, BASE_H);
     drawBackground();
     drawVines();
+    measurementRails.forEach(drawMeasurementRail);
     plants.forEach((plant, i) => {
-      drawMeasurementShaft(plant.x, plant.base - 10, plant.h);
       drawPlant(plant, i);
     });
     drawFlower(340, 508, 9, "#c6b38a");
