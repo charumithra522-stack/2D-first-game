@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#18372d">
+  <title>Botanical Hypsometer Network</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell" aria-label="Botanical Hypsometer Network game">
+    <canvas id="gameCanvas" width="1280" height="720" aria-label="Botanical conservatory game canvas"></canvas>
+
+    <section id="startPanel" class="overlay-panel">
+      <div class="panel-emblem">◉</div>
+      <p class="eyebrow">The Glasshouse Survey</p>
+      <h1>Botanical<br><span>Hypsometer Network</span></h1>
+      <p class="intro">Measure rare canopy specimens and connect their readings to restore the conservatory's living network.</p>
+      <div class="instructions">
+        <span><kbd>A</kbd><kbd>D</kbd> Move</span>
+        <span><kbd>W</kbd><kbd>S</kbd> Aim</span>
+        <span><kbd>SPACE</kbd> Lock reading</span>
+      </div>
+      <button id="startButton" class="primary-button">Begin Survey</button>
+    </section>
+
+    <section id="resultPanel" class="overlay-panel hidden">
+      <p class="eyebrow">Field Session Complete</p>
+      <h2 id="resultTitle">Network Restored</h2>
+      <div class="result-score"><strong id="finalScore">0</strong><span>survey points</span></div>
+      <p id="resultText"></p>
+      <button id="restartButton" class="primary-button">Survey Again</button>
+    </section>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
