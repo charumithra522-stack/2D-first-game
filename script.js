@@ -34,9 +34,9 @@
   ];
 
   const measurementRails = [
-    { id: "A", x: 320, leftBound: 304, rightBound: 336, top: 205, bottom: 550, minElevation: 0, maxElevation: 20 },
-    { id: "B", x: 640, leftBound: 624, rightBound: 656, top: 205, bottom: 550, minElevation: 0, maxElevation: 20 },
-    { id: "C", x: 960, leftBound: 944, rightBound: 976, top: 205, bottom: 550, minElevation: 0, maxElevation: 20 }
+    { id: "A", x: 320, leftBound: 304, rightBound: 336, top: 205, bottom: 550, minElevation: 0, maxElevation: 20, scaleInterval: 1, majorInterval: 5 },
+    { id: "B", x: 640, leftBound: 624, rightBound: 656, top: 205, bottom: 550, minElevation: 0, maxElevation: 20, scaleInterval: 1, majorInterval: 5 },
+    { id: "C", x: 960, leftBound: 944, rightBound: 976, top: 205, bottom: 550, minElevation: 0, maxElevation: 20, scaleInterval: 1, majorInterval: 5 }
   ];
 
   function canvasYToElevation(y, rail) {
@@ -394,9 +394,9 @@
 
     ctx.textAlign = "right";
     ctx.font = "600 9px DM Sans";
-    for (let meter = rail.maxElevation; meter >= rail.minElevation; meter -= 1) {
+    for (let meter = rail.maxElevation; meter >= rail.minElevation; meter -= rail.scaleInterval) {
       const y = elevationToCanvasY(meter, rail);
-      const major = meter % 5 === 0;
+      const major = meter % rail.majorInterval === 0;
       ctx.strokeStyle = major ? "rgba(228,216,160,.92)" : "rgba(228,216,160,.55)";
       ctx.lineWidth = major ? 2 : 1;
       ctx.beginPath(); ctx.moveTo(leftBound - (major ? 9 : 5), y); ctx.lineTo(leftBound, y); ctx.stroke();
@@ -422,6 +422,18 @@
     ctx.fillStyle = "rgba(48,78,61,.92)";
     ctx.fillRect(leftBound - 9, bottom - 4, 18, 8);
     ctx.fillRect(rightBound - 9, bottom - 4, 18, 8);
+
+    const nearestPlant = plants.reduce((nearest, plant) =>
+      Math.abs(plant.x - x) < Math.abs(nearest.x - x) ? plant : nearest,
+    plants[0]);
+    const indicatorElevation = canvasYToElevation(nearestPlant.base - nearestPlant.h, rail);
+    const indicatorY = elevationToCanvasY(indicatorElevation, rail);
+    ctx.fillStyle = "rgba(238,211,121,.95)";
+    ctx.beginPath(); ctx.moveTo(leftBound - 15, indicatorY); ctx.lineTo(leftBound - 3, indicatorY - 6); ctx.lineTo(leftBound - 3, indicatorY + 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(54,87,67,.92)";
+    ctx.font = "700 8px DM Sans";
+    ctx.textAlign = "left";
+    ctx.fillText(`${indicatorElevation.toFixed(1)}m`, rightBound + 7, indicatorY + 3);
     ctx.restore();
   }
 
