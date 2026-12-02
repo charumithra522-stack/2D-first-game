@@ -19,6 +19,7 @@
     readings: 0,
     levelTime: 75,
     targetIndex: 0,
+    selectedIndex: null,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
     ripples: [],
@@ -27,10 +28,10 @@
   };
 
   const plants = [
-    { x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", measured: false },
-    { x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", measured: false },
-    { x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", measured: false },
-    { x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", measured: false }
+    { id: "BOT-01", x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", charge: 82, measured: false },
+    { id: "BOT-02", x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", charge: 68, measured: false },
+    { id: "BOT-03", x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", charge: 91, measured: false },
+    { id: "BOT-04", x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", charge: 74, measured: false }
   ];
 
   const measurementRails = [
@@ -66,6 +67,7 @@
     state.readings = 0;
     state.levelTime = 75;
     state.targetIndex = 0;
+    state.selectedIndex = null;
     state.player = { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 };
     state.particles = [];
     state.ripples = [];
@@ -151,6 +153,23 @@
     } else {
       state.score = Math.max(0, state.score - 5);
       burst(tipX, tipY, 7, "#bcae78");
+    }
+  }
+
+  function selectNodeAt(canvasX, canvasY) {
+    let hitIndex = null;
+
+    plants.forEach((plant, index) => {
+      const nodeX = plant.x;
+      const nodeY = plant.base - plant.h;
+      const distance = Math.hypot(canvasX - nodeX, canvasY - nodeY);
+      if (distance <= 48) hitIndex = index;
+    });
+
+    state.selectedIndex = hitIndex;
+    if (hitIndex !== null) {
+      state.targetIndex = hitIndex;
+      burst(plants[hitIndex].x, plants[hitIndex].base - plants[hitIndex].h, 8, "#f2d98b");
     }
   }
 
@@ -275,6 +294,18 @@
       ctx.setLineDash([]);
     }
 
+    if (state.selectedIndex === i && state.mode === "playing") {
+      ctx.save();
+      ctx.shadowColor = "rgba(255,225,126,.95)";
+      ctx.shadowBlur = 24;
+      ctx.strokeStyle = "#ffe59a";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(plant.x, plant.base - plant.h, 42 + Math.sin(state.time * 4) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
 
     if (plant.measured) {
@@ -352,6 +383,25 @@
     ctx.font = "700 13px DM Sans";
     ctx.textAlign = "left";
     ctx.fillText(`SURVEY ${state.score}`, 48, 680);
+
+    if (state.selectedIndex !== null) {
+      const selected = plants[state.selectedIndex];
+      const selectedRail = measurementRails.reduce((nearest, candidate) =>
+        Math.abs(candidate.x - selected.x) < Math.abs(nearest.x - selected.x) ? candidate : nearest,
+      measurementRails[0]);
+      const selectedElevation = canvasYToElevation(selected.base - selected.h, selectedRail);
+
+      ctx.fillStyle = "rgba(244,237,218,.94)";
+      roundedRect(35, 88, 250, 66, 12); ctx.fill();
+      ctx.fillStyle = "#496657";
+      ctx.textAlign = "left";
+      ctx.font = "700 11px DM Sans";
+      ctx.fillText(`NODE ${selected.id}`, 54, 109);
+      ctx.font = "600 10px DM Sans";
+      ctx.fillStyle = "#71836b";
+      ctx.fillText(`CHARGE ${selected.charge}%  ·  RAIL ${selectedRail.id}`, 54, 128);
+      ctx.fillText(`ELEVATION ${selectedElevation.toFixed(1)} m`, 54, 145);
+    }
   }
 
   function drawEffects() {
@@ -486,7 +536,16 @@
     const y = (event.clientY - rect.top) / rect.height * BASE_H;
     state.player.aim = Math.max(-1.25, Math.min(-0.05, Math.atan2(y - (state.player.y - 5), x - state.player.x)));
   });
-  canvas.addEventListener("pointerdown", lockReading);
+  canvas.addEventListener("pointerdown", event => {
+    if (state.mode !== "playing") return;
+
+    const rect = canvas.getBoundingClientRect();
+    const canvasX = (event.clientX - rect.left) / rect.width * BASE_W;
+    const canvasY = (event.clientY - rect.top) / rect.height * BASE_H;
+
+    selectNodeAt(canvasX, canvasY);
+    lockReading();
+  });
 
   resize();
   requestAnimationFrame(loop);
