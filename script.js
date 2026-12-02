@@ -21,6 +21,8 @@
     targetIndex: 0,
     selectedIndex: null,
     movingIndex: null,
+    collisionWarning: null,
+    warningTimer: 0,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
     ripples: [],
@@ -29,10 +31,10 @@
   };
 
   const plants = [
-    { id: "BOT-01", x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", charge: 82, measured: false, railId: "A", elevation: null, fromX: 245, fromY: 245, targetX: 245, targetY: 245, moveProgress: 1 },
-    { id: "BOT-02", x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", charge: 68, measured: false, railId: null, elevation: null, fromX: 490, fromY: 310, targetX: 490, targetY: 310, moveProgress: 1 },
-    { id: "BOT-03", x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", charge: 91, measured: false, railId: null, elevation: null, fromX: 745, fromY: 220, targetX: 745, targetY: 220, moveProgress: 1 },
-    { id: "BOT-04", x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", charge: 74, measured: false, railId: "C", elevation: null, fromX: 1010, fromY: 285, targetX: 1010, targetY: 285, moveProgress: 1 }
+    { id: "BOT-01", x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", charge: 82, polarity: "positive", measured: false, railId: "A", elevation: null, fromX: 245, fromY: 245, targetX: 245, targetY: 245, moveProgress: 1 },
+    { id: "BOT-02", x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", charge: 68, polarity: "negative", measured: false, railId: null, elevation: null, fromX: 490, fromY: 310, targetX: 490, targetY: 310, moveProgress: 1 },
+    { id: "BOT-03", x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", charge: 91, polarity: "positive", measured: false, railId: null, elevation: null, fromX: 745, fromY: 220, targetX: 745, targetY: 220, moveProgress: 1 },
+    { id: "BOT-04", x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", charge: 74, polarity: "negative", measured: false, railId: "C", elevation: null, fromX: 1010, fromY: 285, targetX: 1010, targetY: 285, moveProgress: 1 }
   ];
 
   const measurementRails = [
@@ -129,6 +131,11 @@
     state.ripples.forEach(r => r.life -= dt);
     state.ripples = state.ripples.filter(r => r.life > 0);
 
+    if (state.warningTimer > 0) {
+      state.warningTimer -= dt;
+      if (state.warningTimer <= 0) state.collisionWarning = null;
+    }
+
     plants.forEach(plant => {
       if (plant.moveProgress < 1) {
         plant.moveProgress = Math.min(1, plant.moveProgress + dt * 1.15);
@@ -213,6 +220,11 @@
     const clampedY = Math.max(rail.top, Math.min(rail.bottom - 10, canvasY));
     const targetElevation = canvasYToElevation(clampedY, rail);
 
+    if (!validateRailDestination(plant, rail, clampedY)) {
+      burst(rail.x, clampedY, 10, "#cf604f");
+      return true;
+    }
+
     plant.fromX = plant.x;
     plant.fromH = plant.h;
     plant.targetX = rail.x;
@@ -223,6 +235,36 @@
     state.movingIndex = state.selectedIndex;
 
     burst(rail.x, clampedY, 14, "#e9d98a");
+    return true;
+  }
+
+  function setCollisionWarning(message, nodeIndex = null) {
+    state.collisionWarning = { message, nodeIndex };
+    state.warningTimer = 2.8;
+  }
+
+  function validateRailDestination(plant, rail, targetY) {
+    for (let index = 0; index < plants.length; index++) {
+      const occupant = plants[index];
+      if (occupant === plant) continue;
+
+      if (!occupant.railId) continue;
+      const occupantRail = measurementRails.find(candidate => candidate.id === occupant.railId);
+
+      if (!occupantRail || occupantRail.id !== rail.id) continue;
+
+      if (occupant.polarity === plant.polarity) {
+        setCollisionWarning(`Same-charge conflict: ${plant.id} and ${occupant.id} cannot share Rail ${rail.id}.`, index);
+        return false;
+      }
+
+      const occupantY = occupant.base - occupant.h;
+      if (Math.abs(occupantY - targetY) < 72) {
+        setCollisionWarning(`Position overlap: opposite charges cannot occupy the same level on Rail ${rail.id}.`, index);
+        return false;
+      }
+    }
+
     return true;
   }
 
@@ -275,7 +317,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
+    for (let x = 145; x < 1200; x += 190) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -360,6 +402,20 @@
     }
 
     ctx.restore();
+
+    if (state.collisionWarning && state.collisionWarning.nodeIndex === i) {
+      ctx.save();
+      ctx.shadowColor = "rgba(205,78,67,.95)";
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = "#d95e51";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      ctx.arc(plant.x, plant.base - plant.h, 48 + Math.sin(state.time * 8) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     if (plant.measured) {
       ctx.fillStyle = "#f2df99";
@@ -454,6 +510,15 @@
       ctx.fillStyle = "#71836b";
       ctx.fillText(`CHARGE ${selected.charge}%  ·  RAIL ${selectedRail.id}`, 54, 128);
       ctx.fillText(`ELEVATION ${selectedElevation.toFixed(1)} m`, 54, 145);
+    }
+
+    if (state.collisionWarning) {
+      ctx.fillStyle = "rgba(145,62,53,.94)";
+      roundedRect(365, 82, 550, 48, 12); ctx.fill();
+      ctx.fillStyle = "#fff1d6";
+      ctx.textAlign = "center";
+      ctx.font = "700 11px DM Sans";
+      ctx.fillText(`⚠ ${state.collisionWarning.message}`, 640, 111);
     }
   }
 
