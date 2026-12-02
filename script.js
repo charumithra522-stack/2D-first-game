@@ -145,36 +145,66 @@
 
   function drawBackground() {
     const sky = ctx.createLinearGradient(0, 0, 0, 600);
-    sky.addColorStop(0, "#a8c7b7");
-    sky.addColorStop(.62, "#cad9b9");
-    sky.addColorStop(1, "#708a74");
+    sky.addColorStop(0, "#9ebdac");
+    sky.addColorStop(.58, "#ccdabe");
+    sky.addColorStop(1, "#789379");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, BASE_W, BASE_H);
 
-    ctx.fillStyle = "rgba(255,245,198,.18)";
-    ctx.beginPath(); ctx.arc(980, 120, 170, 0, Math.PI * 2); ctx.fill();
+    const sun = ctx.createRadialGradient(930, 112, 10, 930, 112, 210);
+    sun.addColorStop(0, "rgba(255,244,184,.72)");
+    sun.addColorStop(.45, "rgba(255,244,190,.25)");
+    sun.addColorStop(1, "rgba(255,244,190,0)");
+    ctx.fillStyle = sun;
+    ctx.fillRect(700, 0, 460, 330);
 
-    ctx.strokeStyle = "rgba(238,241,210,.38)";
-    ctx.lineWidth = 5;
-    for (let x = 80; x < 1280; x += 230) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 35, 560); ctx.stroke();
+    ctx.save();
+    ctx.strokeStyle = "rgba(229,241,218,.58)";
+    ctx.fillStyle = "rgba(207,232,215,.07)";
+    ctx.lineWidth = 4;
+    for (let x = 48; x < BASE_W; x += 194) {
+      ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x - 24, 558); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 2, 54); ctx.lineTo(x - 18, 520); ctx.lineTo(x + 150, 520); ctx.closePath(); ctx.fill();
     }
-    ctx.beginPath(); ctx.moveTo(640, 0); ctx.lineTo(640, 560); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 210); ctx.bezierCurveTo(320, 165, 820, 248, 1280, 188); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 388); ctx.bezierCurveTo(330, 330, 830, 424, 1280, 348); ctx.stroke();
 
-    ctx.beginPath(); ctx.moveTo(0, 210); ctx.bezierCurveTo(320, 170, 820, 250, 1280, 190); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, 390); ctx.bezierCurveTo(360, 330, 840, 430, 1280, 350); ctx.stroke();
+    ctx.strokeStyle = "rgba(222,233,205,.72)";
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(-30, 92); ctx.quadraticCurveTo(180, -20, 395, 68); ctx.quadraticCurveTo(640, 156, 885, 68); ctx.quadraticCurveTo(1080, -18, 1310, 92); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(395, 68); ctx.lineTo(395, 558); ctx.moveTo(885, 68); ctx.lineTo(885, 558); ctx.stroke();
+
+    ctx.fillStyle = "rgba(255,255,220,.12)";
+    ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    for (let x = 145; x < 1200; x += 190) {
+      ctx.fillStyle = "rgba(88,126,103,.24)";
+      ctx.fillRect(x - 24, 272, 2, 286);
+      ctx.fillStyle = "#b9a873";
+      ctx.beginPath(); ctx.arc(x - 24, 318, 4, 0, Math.PI * 2); ctx.arc(x - 24, 438, 4, 0, Math.PI * 2); ctx.fill();
+    }
 
     ctx.fillStyle = "#536d5d";
-    ctx.fillRect(0, 560, BASE_W, 160);
-    ctx.fillStyle = "#c4bc91";
-    ctx.beginPath(); ctx.moveTo(0, 560); ctx.bezierCurveTo(260, 535, 410, 590, 650, 554); ctx.bezierCurveTo(870, 525, 1080, 580, 1280, 548); ctx.lineTo(1280, 720); ctx.lineTo(0, 720); ctx.closePath(); ctx.fill();
+    ctx.fillRect(0, 556, BASE_W, 164);
+    const floor = ctx.createLinearGradient(0, 550, 0, 720);
+    floor.addColorStop(0, "#c5bd94");
+    floor.addColorStop(.12, "#a9a778");
+    floor.addColorStop(1, "#7f8562");
+    ctx.fillStyle = floor;
+    ctx.beginPath(); ctx.moveTo(0, 560); ctx.quadraticCurveTo(300, 530, 640, 558); ctx.quadraticCurveTo(940, 530, 1280, 558); ctx.lineTo(1280, 720); ctx.lineTo(0, 720); ctx.closePath(); ctx.fill();
 
-    ctx.strokeStyle = "rgba(91,108,76,.28)";
+    ctx.strokeStyle = "rgba(73,91,68,.28)";
     ctx.lineWidth = 2;
-    for (let i = 0; i < 30; i++) {
-      const x = i * 44 + (i % 3) * 8;
-      ctx.beginPath(); ctx.moveTo(x, 720); ctx.quadraticCurveTo(x - 25, 640, x + 10, 572); ctx.stroke();
+    for (let i = -1; i < 12; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 120, 720); ctx.lineTo(640 + (i - 5) * 62, 558); ctx.stroke();
     }
+    ctx.beginPath(); ctx.moveTo(0, 610); ctx.bezierCurveTo(350, 585, 870, 640, 1280, 596); ctx.stroke();
+
+    ctx.strokeStyle = "rgba(235,241,216,.48)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 548); ctx.lineTo(1280, 548); ctx.stroke();
   }
 
   function drawLeaf(x, y, scale, rotation, color = "#3f7056") {
@@ -308,10 +338,95 @@
     });
   }
 
+  function drawMeasurementShaft(x, baseY, height) {
+    ctx.save();
+    ctx.shadowColor = "rgba(219,205,139,.28)";
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = "rgba(223,215,168,.34)";
+    ctx.fillStyle = "rgba(235,228,183,.08)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath(); ctx.moveTo(x, baseY); ctx.lineTo(x, baseY - height); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillRect(x - 18, baseY - height - 8, 36, 12);
+    ctx.strokeRect(x - 18, baseY - height - 8, 36, 12);
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(55,87,69,.72)";
+    ctx.font = "600 9px DM Sans";
+    ctx.textAlign = "center";
+    for (let y = baseY - 25; y > baseY - height; y -= 38) {
+      ctx.fillRect(x - 8, y, 16, 1);
+    }
+  }
+
+  function drawVines() {
+    ctx.save();
+    ctx.strokeStyle = "#557454";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(18, 105); ctx.bezierCurveTo(85, 170, 42, 260, 112, 330); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1262, 116); ctx.bezierCurveTo(1190, 190, 1228, 280, 1160, 348); ctx.stroke();
+
+    for (let i = 0; i < 8; i++) {
+      const y = 145 + i * 26;
+      drawLeaf(42 + (i % 3) * 11, y, .42, i % 2 ? .9 : -2.2, i % 2 ? "#66845d" : "#496e51");
+      const rx = 1238 - (i % 3) * 10;
+      drawLeaf(rx, y + 8, .42, i % 2 ? -2.2 : .9, i % 2 ? "#496e51" : "#66845d");
+    }
+    ctx.restore();
+  }
+
+  function drawFlower(x, y, size, color) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(state.time + x) * .08);
+    ctx.fillStyle = "#4e7453";
+    ctx.fillRect(-1, 8, 2, 48);
+    ctx.fillStyle = color;
+    for (let i = 0; i < 5; i++) {
+      const angle = i * Math.PI * 2 / 5;
+      ctx.beginPath(); ctx.ellipse(Math.cos(angle) * size, Math.sin(angle) * size, size * .55, size, angle, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#dfca75";
+    ctx.beginPath(); ctx.arc(0, 0, size * .38, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawScientificEquipment() {
+    ctx.save();
+    ctx.shadowColor = "rgba(34,64,51,.22)";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "#b2ab82";
+    roundedRect(1090, 492, 118, 70, 5); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#6d8064";
+    ctx.fillRect(1103, 505, 92, 44);
+    ctx.fillStyle = "#d7e0b7";
+    ctx.fillRect(1112, 514, 74, 26);
+    ctx.fillStyle = "#4b6755";
+    ctx.font = "700 10px DM Sans";
+    ctx.textAlign = "center";
+    ctx.fillText("HYP/ 04", 1149, 531);
+
+    ctx.strokeStyle = "#907d58";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(115, 548); ctx.lineTo(115, 500); ctx.lineTo(170, 500); ctx.stroke();
+    ctx.fillStyle = "rgba(218,229,203,.68)";
+    ctx.beginPath(); ctx.ellipse(145, 496, 28, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   function draw() {
     ctx.clearRect(0, 0, BASE_W, BASE_H);
     drawBackground();
-    plants.forEach(drawPlant);
+    drawVines();
+    plants.forEach((plant, i) => {
+      drawMeasurementShaft(plant.x, plant.base - 10, plant.h);
+      drawPlant(plant, i);
+    });
+    drawFlower(340, 508, 9, "#c6b38a");
+    drawFlower(675, 520, 8, "#cf9aa1");
+    drawFlower(925, 505, 10, "#d6bd82");
+    drawFlower(64, 512, 7, "#b9a7d0");
+    drawScientificEquipment();
     drawPlayer();
     drawEffects();
     drawHUD();
