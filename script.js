@@ -20,6 +20,8 @@
 
   const CONTAMINATION_INTERVAL = 22;
   const CONTAMINATION_DURATION = 8;
+  const CHALLENGE_DURATION = 75;
+  const CHALLENGE_WARNING_SECONDS = 15;
 
   const state = {
     mode: "menu",
@@ -84,7 +86,8 @@
     state.time = 0;
     state.score = 0;
     state.readings = 0;
-    state.levelTime = 75;
+    state.levelTime = CHALLENGE_DURATION;
+    state.challengeExpired = false;
     state.movementCount = 0;
     state.targetIndex = 0;
     state.selectedIndex = null;
@@ -123,10 +126,15 @@
     state.mode = "finished";
     const complete = plants.every(p => p.measured);
     document.getElementById("finalScore").textContent = String(state.score);
-    document.getElementById("resultTitle").textContent = complete ? "Network Restored" : "Survey Recorded";
-    document.getElementById("resultText").textContent = complete
-      ? "Every specimen is linked. The conservatory's botanical network is glowing once more."
-      : `${state.readings} of ${plants.length} specimens were linked before the field period ended.`;
+    if (state.challengeExpired) {
+      document.getElementById("resultTitle").textContent = "Time Expired";
+      document.getElementById("resultText").textContent = `The survey window closed. ${state.readings} of ${plants.length} specimens were linked.`;
+    } else {
+      document.getElementById("resultTitle").textContent = complete ? "Network Restored" : "Survey Recorded";
+      document.getElementById("resultText").textContent = complete
+        ? "Every specimen is linked. The conservatory's botanical network is glowing once more."
+        : `${state.readings} of ${plants.length} specimens were linked before the field period ended.`;
+    }
     resultPanel.classList.remove("hidden");
     gameControls.classList.add("hidden");
   }
@@ -135,8 +143,13 @@
     state.time += dt;
     if (state.mode !== "playing") return;
 
-    state.levelTime -= dt;
-    if (state.levelTime <= 0 || state.readings >= plants.length) {
+    state.levelTime = Math.max(0, state.levelTime - dt);
+    if (state.levelTime <= 0) {
+      state.challengeExpired = true;
+      finishGame();
+      return;
+    }
+    if (state.readings >= plants.length) {
       finishGame();
       return;
     }
@@ -567,35 +580,38 @@
     ctx.fillStyle = "#e9dfba";
     ctx.textAlign = "right";
     ctx.fillText(`STATUS ${state.contaminationActive ? "CONTAMINATION" : state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
-    ctx.fillText(`TIME ${Math.max(0, Math.ceil(state.levelTime))}s`, 1222, 682);
 
+    const challengeSeconds = Math.max(0, Math.ceil(state.levelTime));
+    const lowTime = challengeSeconds <= CHALLENGE_WARNING_SECONDS;
+    const pulse = lowTime ? .7 + Math.sin(state.time * (challengeSeconds <= 5 ? 9 : 5)) * .3 : 0;
     ctx.textAlign = "center";
-    const contaminationRemaining = Math.max(0, Math.ceil(state.contaminationTimer));
-    if (state.contaminationActive) {
-      const pulse = .72 + Math.sin(state.time * 7) * .28;
-      ctx.save();
-      ctx.shadowColor = `rgba(186,72,58,${pulse})`;
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = `rgba(142,55,48,${.82 + pulse * .12})`;
-      roundedRect(1088, 92, 150, 48, 12); ctx.fill();
-      ctx.fillStyle = "#ffe7ca";
-      ctx.font = "700 11px DM Sans";
-      ctx.fillText("⚠ CONTAMINATION", 1163, 112);
-      ctx.font = "700 16px DM Sans";
-      ctx.fillText(`${contaminationRemaining}s — LOCKED`, 1163, 132);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = "rgba(38,76,59,.82)";
-      roundedRect(1088, 92, 150, 48, 12); ctx.fill();
-      ctx.fillStyle = "#dce8c1";
-      ctx.font = "700 11px DM Sans";
-      ctx.fillText("FIELD STATUS", 1163, 112);
-      ctx.font = "700 14px DM Sans";
-      ctx.fillText(`CLEAR · ${contaminationRemaining}s`, 1163, 132);
-    }
+    ctx.save();
+    ctx.shadowColor = lowTime ? `rgba(255,88,70,${pulse})` : "rgba(239,220,142,.22)";
+    ctx.shadowBlur = lowTime ? 22 : 8;
+    ctx.fillStyle = lowTime ? `rgba(128,48,43,${.84 + pulse * .12})` : "rgba(28,60,48,.94)";
+    roundedRect(535, 92, 210, 72, 14); ctx.fill();
+    ctx.fillStyle = lowTime ? "#ffe3c4" : "#f1dda1";
+    ctx.font = "700 10px DM Sans";
+    ctx.fillText(lowTime ? "⚠ TIME CRITICAL" : "CHALLENGE TIME", 640, 112);
+    ctx.font = "700 38px DM Sans";
+    ctx.fillText(`${challengeSeconds}s`, 640, 148);
+    ctx.restore();
+
+    ctx.fillText(`TIME ${challengeSeconds}s`, 1222, 682);
   }
 
   function drawEffects() {
+    const challengeSeconds = Math.max(0, Math.ceil(state.levelTime));
+    if (challengeSeconds <= CHALLENGE_WARNING_SECONDS && state.mode === "playing") {
+      const urgency = challengeSeconds <= 5 ? 1 : .58;
+      const pulse = (Math.sin(state.time * (challengeSeconds <= 5 ? 9 : 5)) + 1) * .5;
+      ctx.save();
+      ctx.strokeStyle = `rgba(219,78,63,${(.12 + pulse * .18) * urgency})`;
+      ctx.lineWidth = 18;
+      ctx.strokeRect(9, 9, BASE_W - 18, BASE_H - 18);
+      ctx.restore();
+    }
+
     if (state.contaminationActive) {
       const pulse = .035 + (Math.sin(state.time * 6) + 1) * .018;
       ctx.fillStyle = `rgba(128,42,48,${pulse})`;
