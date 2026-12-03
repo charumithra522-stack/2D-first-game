@@ -83,7 +83,10 @@
     readingsList: [],
     placementEffects: [],
     movementTrails: [],
-    blockedMovementPreview: null
+    blockedMovementPreview: null,
+    puzzleSeed: null,
+    puzzleSignature: null,
+    puzzleHistory: []
   };
 
   const plants = [
@@ -125,6 +128,14 @@
   }
 
   function resetGame() {
+    const puzzle = generatePuzzle();
+    state.puzzleSeed = puzzle.seed;
+    state.puzzleSignature = puzzle.signature || null;
+    if (puzzle.signature && !state.puzzleHistory.includes(puzzle.signature)) {
+      state.puzzleHistory.push(puzzle.signature);
+      if (state.puzzleHistory.length > 12) state.puzzleHistory.shift();
+    }
+
     state.mode = "playing";
     state.time = 0;
     state.score = 0;
@@ -157,15 +168,21 @@
     state.placementEffects = [];
     state.movementTrails = [];
     state.blockedMovementPreview = null;
-    plants.forEach(p => {
+    plants.forEach((p, index) => {
+      const generated = puzzle.nodes[index];
       p.measured = false;
       p.moveProgress = 1;
+      p.x = generated.startingX;
+      p.base = 560;
       p.fromX = p.x;
       p.fromH = p.h;
       p.targetX = p.x;
       p.targetH = p.h;
       p.railId = null;
       p.elevation = null;
+      p.targetRail = generated.targetRail;
+      p.targetElevation = generated.targetElevation;
+      p.permittedRailIds = generated.permittedRailIds.slice();
     });
     startPanel.classList.add("hidden");
     resultPanel.classList.add("hidden");
@@ -1412,7 +1429,7 @@
     if (options.endFrequency) oscillator.frequency.exponentialRampToValueAtTime(options.endFrequency, now + duration);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.exponentialRampToValueAtTime(options.level || 0.12, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    gain.gain.exponentialRampToValueAtValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
     gain.connect(masterGain);
     oscillator.start(now);
@@ -1487,5 +1504,143 @@
     }
 
     return { valid: true, code: "valid", reason: `Game state valid (${context}).` };
+  }
+
+  function createPuzzleRandom(seed) {
+    let value = seed >>> 0;
+    return () => {
+      value = (value * 1664525 + 1013904223) >>> 0;
+      return value / 4294967296;
+    };
+  }
+
+  function randomInteger(random, minimum, maximum) {
+    return minimum + Math.floor(random() * (maximum - minimum + 1));
+  }
+
+  function shuffledArray(items, random) {
+    const copy = items.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function elevationCanvasY(targetElevation, rail) {
+    return elevationToCanvasY(targetElevation, rail);
+  }
+
+  function validateGeneratedPuzzle(puzzle) {
+    if (!puzzle || puzzle.nodes.length !== 7) {
+      return { valid: false, reason: "Puzzle must contain seven nodes." };
+    }
+
+    const railById = new Map(measurementRails.map(rail => [rail.id, rail]));
+    const targetOccupancy = [];
+
+    for (const node of puzzle.nodes) {
+      if (!railById.has(node.targetRail)) return { valid: false, reason: `${node.id} has an invalid target rail.` };
+      if (!node.permittedRailIds.includes(node.targetRail)) {
+        return { valid: false, reason: `${node.id} cannot reach its target rail.` };
+      }
+      if (!Number.isFinite(node.targetElevation) || node.targetElevation < 6 || node.targetElevation > 24) {
+        return { valid: false, reason: `${node.id} has an out-of-range elevation target.` };
+      }
+
+      const rail = railById.get(node.targetRail);
+      const targetY = elevationCanvasY(node.targetElevation, rail);
+      const plant = plants.find(candidate => candidate.id === node.id);
+
+      for (const previous of targetOccupancy) {
+        if (previous.targetRail === node.targetRail
+          && Math.abs(previous.targetY - targetY) < NODE_VERTICAL_CLEARANCE) {
+          return { valid: false, reason: `Target positions for ${previous.id} and ${node.id} overlap.` };
+        }
+        if (previous.targetRail === node.targetRail && previous.polarity && plant
+          && previous.polarity === plant.polarity) {
+          return { valid: false, reason: `Same-charge nodes ${previous.id} and ${node.id} cannot share ${node.targetRail}.` };
+        }
+      }
+      targetOccupancy.push({ id: node.id, targetRail: node.targetRail, targetY, polarity: plant ? plant.polarity : null });
+    }
+
+    const usedRails = new Set(puzzle.nodes.map(node => node.targetRail));
+    if (usedRails.size < 4) return { valid: false, reason: "Puzzle does not use enough shafts." };
+
+    const signature = puzzle.nodes.map(node =>
+      `${node.id}:${node.startingX}:${node.targetRail}:${node.targetElevation}:${node.permittedRailIds.join("")}`
+    ).join("|");
+
+    if (state.puzzleHistory.slice(-8).includes(signature)) {
+      return { valid: false, reason: "Puzzle repeats a recent arrangement." };
+    }
+
+    return { valid: true, reason: "At least one complete target arrangement is valid.", signature };
+  }
+
+  function generatePuzzle() {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const seed = (Date.now() ^ (Math.random() * 0xffffffff) ^ ((attempt + 1) * 2654435761)) >>> 0;
+      const random = createPuzzleRandom(seed);
+      const railIds = measurementRails.map(rail => rail.id);
+      const startingPositions = shuffledArray([150, 300, 510, 690, 870, 1050, 1180], random);
+
+      const targetRails = shuffledArray(railIds.concat(railIds.slice(0, 2)), random).slice(0, 7);
+      const puzzleNodes = [];
+
+      for (let i = 0; i < plants.length; i++) {
+        const original = plants[i];
+        const targetRail = targetRails[i];
+        const railIndex = railIds.indexOf(targetRail);
+        const routeStart = Math.max(0, railIndex - randomInteger(random, 0, 1));
+        const routeEnd = Math.min(railIds.length - 1, railIndex + randomInteger(random, 1, 2));
+        const permittedRailIds = railIds.slice(routeStart, routeEnd + 1);
+
+        let targetElevation;
+        for (let tries = 0; tries < 20; tries++) {
+          const candidate = randomInteger(random, 7, 24);
+          const sameRailNodes = puzzleNodes.filter(node => node.targetRail === targetRail);
+          if (sameRailNodes.every(node => Math.abs(node.targetElevation - candidate) >= 6)) {
+            targetElevation = candidate;
+            break;
+          }
+        }
+        if (!targetElevation) targetElevation = 7 + i * 3;
+
+        if (!permittedRailIds.includes(targetRail)) permittedRailIds.push(targetRail);
+
+        puzzleNodes.push({
+          id: original.id,
+          targetRail,
+          targetElevation,
+          permittedRailIds: permittedRailIds.slice().sort((a, b) => railIds.indexOf(a) - railIds.indexOf(b)),
+          startingX: startingPositions[i]
+        });
+      }
+
+      const puzzle = { seed, nodes: puzzleNodes };
+      const validation = validateGeneratedPuzzle(puzzle);
+      if (validation.valid) {
+        puzzle.signature = validation.signature;
+        return puzzle;
+      }
+    }
+
+    const railIdsFallback = ["A", "B", "C", "D", "E", "D", "E"];
+    const elevationsFallback = [8, 12, 16, 8, 20, 12, 22];
+    const fallbackNodes = plants.map((plant, i) => ({
+      id: plant.id,
+      targetRail: railIdsFallback[i],
+      targetElevation: elevationsFallback[i],
+      permittedRailIds: [railIdsFallback[i]],
+      startingX: [150, 300, 510, 690, 870, 1050, 1180][i]
+    }));
+    const fallback = { seed: 1, nodes: fallbackNodes };
+    const fallbackValidation = validateGeneratedPuzzle(fallback);
+    fallback.signature = fallbackValidation.valid
+      ? fallbackValidation.signature
+      : fallbackNodes.map(node => `${node.id}:${node.targetRail}:${node.targetElevation}:${node.permittedRailIds.join("")}`).join("|");
+    return fallback;
   }
 })();
