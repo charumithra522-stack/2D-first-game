@@ -18,6 +18,9 @@
   const BASE_H = 720;
   const keys = new Set();
 
+  const CONTAMINATION_INTERVAL = 22;
+  const CONTAMINATION_DURATION = 8;
+
   const state = {
     mode: "menu",
     time: 0,
@@ -29,6 +32,10 @@
     movingIndex: null,
     collisionWarning: null,
     warningTimer: 0,
+    contaminationActive: false,
+    contaminationCycle: 0,
+    contaminationTimer: CONTAMINATION_INTERVAL,
+    sporesActive: true,
     movementCount: 0,
     soundEnabled: true,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
@@ -82,6 +89,12 @@
     state.targetIndex = 0;
     state.selectedIndex = null;
     state.movingIndex = null;
+    state.collisionWarning = null;
+    state.warningTimer = 0;
+    state.contaminationActive = false;
+    state.contaminationCycle = 0;
+    state.contaminationTimer = CONTAMINATION_INTERVAL;
+    state.sporesActive = true;
     state.player = { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 };
     state.particles = [];
     state.ripples = [];
@@ -151,8 +164,26 @@
       if (state.warningTimer <= 0) state.collisionWarning = null;
     }
 
+    state.contaminationTimer -= dt;
+    if (state.contaminationActive) {
+      if (state.contaminationTimer <= 0) {
+        state.contaminationActive = false;
+        state.sporesActive = true;
+        state.selectedIndex = null;
+        state.contaminationCycle += 1;
+        state.contaminationTimer = CONTAMINATION_INTERVAL;
+        burst(state.player.x, state.player.y - 20, 18, "#9fd69c");
+      }
+    } else if (state.contaminationTimer <= 0) {
+      state.contaminationActive = true;
+      state.sporesActive = true;
+      state.contaminationTimer = CONTAMINATION_DURATION;
+      state.movingIndex = null;
+      setCollisionWarning("CONTAMINATION: node adjustments locked", null);
+    }
+
     plants.forEach(plant => {
-      if (plant.moveProgress < 1) {
+      if (!state.contaminationActive && plant.moveProgress < 1) {
         plant.moveProgress = Math.min(1, plant.moveProgress + dt * 1.15);
         const eased = plant.moveProgress * plant.moveProgress * (3 - 2 * plant.moveProgress);
         plant.x = plant.fromX + (plant.targetX - plant.fromX) * eased;
@@ -195,6 +226,7 @@
       if (spore.y < 62) spore.y = 548;
       if (spore.y > 552) spore.y = 68;
     });
+
   }
 
   function lockReading() {
@@ -249,6 +281,12 @@
   function moveSelectedToRail(canvasX, canvasY) {
     if (state.selectedIndex === null) return false;
 
+    if (state.contaminationActive) {
+      setCollisionWarning("Contamination active — node adjustments locked", state.selectedIndex);
+      burst(canvasX, canvasY, 10, "#b7d66f");
+      return true;
+    }
+
     const rail = measurementRails.find(candidate =>
       canvasX >= candidate.leftBound && canvasX <= candidate.rightBound
       && canvasY >= candidate.top && canvasY <= candidate.bottom
@@ -259,7 +297,7 @@
     const clampedY = Math.max(rail.top, Math.min(rail.bottom - 10, canvasY));
     const targetElevation = canvasYToElevation(clampedY, rail);
 
-    if (!validateRailDestination(plant, rail, targetY)) {
+    if (!validateRailDestination(plant, rail, clampedY)) {
       burst(rail.x, clampedY, 10, "#cf604f");
       return true;
     }
@@ -357,7 +395,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
+    for (let x = 145, i = 0; x < 1200, x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -528,11 +566,55 @@
 
     ctx.fillStyle = "#e9dfba";
     ctx.textAlign = "right";
-    ctx.fillText(`STATUS ${state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
+    ctx.fillText(`STATUS ${state.contaminationActive ? "CONTAMINATION" : state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
     ctx.fillText(`TIME ${Math.max(0, Math.ceil(state.levelTime))}s`, 1222, 682);
+
+    ctx.textAlign = "center";
+    const contaminationRemaining = Math.max(0, Math.ceil(state.contaminationTimer));
+    if (state.contaminationActive) {
+      const pulse = .72 + Math.sin(state.time * 7) * .28;
+      ctx.save();
+      ctx.shadowColor = `rgba(186,72,58,${pulse})`;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = `rgba(142,55,48,${.82 + pulse * .12})`;
+      roundedRect(1088, 92, 150, 48, 12); ctx.fill();
+      ctx.fillStyle = "#ffe7ca";
+      ctx.font = "700 11px DM Sans";
+      ctx.fillText("⚠ CONTAMINATION", 1163, 112);
+      ctx.font = "700 16px DM Sans";
+      ctx.fillText(`${contaminationRemaining}s — LOCKED`, 1163, 132);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "rgba(38,76,59,.82)";
+      roundedRect(1088, 92, 150, 48, 12); ctx.fill();
+      ctx.fillStyle = "#dce8c1";
+      ctx.font = "700 11px DM Sans";
+      ctx.fillText("FIELD STATUS", 1163, 112);
+      ctx.font = "700 14px DM Sans";
+      ctx.fillText(`CLEAR · ${contaminationRemaining}s`, 1163, 132);
+    }
   }
 
   function drawEffects() {
+    if (state.contaminationActive) {
+      const pulse = .035 + (Math.sin(state.time * 6) + 1) * .018;
+      ctx.fillStyle = `rgba(128,42,48,${pulse})`;
+      ctx.fillRect(0, 0, BASE_W, BASE_H);
+
+      plants.forEach((plant, index) => {
+        ctx.save();
+        ctx.translate(plant.x, plant.base - plant.h);
+        ctx.rotate(state.time * (.45 + index * .08));
+        ctx.strokeStyle = `rgba(192,220,104,${.35 + Math.sin(state.time * 5 + index) * .18})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 34 + Math.sin(state.time * 4 + index) * 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
     state.ripples.forEach(r => {
       ctx.strokeStyle = `rgba(242,220,137,${r.life * .8})`;
       ctx.lineWidth = 3;
@@ -548,7 +630,8 @@
 
   function drawSpores() {
     state.spores.forEach(spore => {
-      const flicker = .72 + Math.sin(state.time * 1.8 + spore.phase) * .28;
+      const activeFactor = state.contaminationActive ? 1.28 : .7;
+      const flicker = activeFactor * (.72 + Math.sin(state.time * 1.8 + spore.phase) * .28);
       ctx.save();
       ctx.translate(spore.x, spore.y);
       ctx.rotate(spore.phase * spore.rotationSpeed);
