@@ -26,8 +26,22 @@
         <span>Click node, then rail height</span>
         <span><kbd>SPACE</kbd> Lock reading</span>
       </div>
+      <section id="progressionPanel" class="progression-panel" aria-label="Level progression">
+        <div class="progression-header">
+          <span>Field progression</span>
+          <strong id="totalScoreDisplay">0 pts</strong>
+        </div>
+        <div id="levelSelect" class="level-select" aria-label="Choose a level"></div>
+        <div class="achievement-heading"><span>Achievements</span><strong id="achievementCount">0/5</strong></div>
+        <div id="achievementList" class="achievement-list"></div>
+      </section>
       <button id="startButton" class="primary-button">Enter Containment</button>
     </section>
+
+    <aside id="achievementToast" class="achievement-toast hidden" aria-live="polite">
+      <span class="achievement-toast-icon">◆</span>
+      <div><small>Achievement unlocked</small><strong id="achievementToastTitle"></strong></div>
+    </aside>
 
     <section id="resultPanel" class="overlay-panel hidden">
       <p class="eyebrow">Field Session Complete</p>

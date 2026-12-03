@@ -17,6 +17,24 @@
   const missionHud = document.getElementById("missionHud");
   const missionList = document.getElementById("missionList");
   const missionHudStatus = document.getElementById("missionHudStatus");
+  const levelSelect = document.getElementById("levelSelect");
+  const totalScoreDisplay = document.getElementById("totalScoreDisplay");
+  const achievementCount = document.getElementById("achievementCount");
+  const achievementList = document.getElementById("achievementList");
+  const achievementToast = document.getElementById("achievementToast");
+  const achievementToastTitle = document.getElementById("achievementToastTitle");
+
+  const STORAGE_KEY = "botanicalHypsometerProgress_v1";
+  const defaultProgress = {
+    lifetimeScore: 0,
+    unlockedLevels: [1],
+    completedLevels: [],
+    achievements: {},
+    successfulMeasurements: 0,
+    settings: { soundEnabled: true, volume: 0.7 },
+    highScores: {}
+  };
+  let progress;
 
   const BASE_W = 1280;
   const BASE_H = 720;
@@ -43,6 +61,7 @@
 
   const state = {
     mode: "menu",
+    activeLevel: 1,
     time: 0,
     score: 0,
     readings: 0,
@@ -775,7 +794,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
+    for (let x = 145, i = 0; x < 1200, x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -1388,7 +1407,6 @@
 
   function synchronizeSporeDensity(targetDensity) {
     const safeDensity = Math.max(54, Math.min(78, Math.round(targetDensity)));
-    if (state.spores.length < safeDensity) {
       while (state.spores.length < safeDensity) {
         state.spores.push(createSpore(state.spores.length));
       }
@@ -1399,22 +1417,21 @@
 
   function createSpore(index = 0) {
     const direction = Math.random() > .5 ? 1 : -1;
-    const speed = 2.5 + Math.random() * 7;
+    const speed = 2.2 + Math.random() * 1.8;
     return {
-      x: Math.random() * BASE_W,
-      y: 82 + Math.random() * 466,
-      vx: speed * direction,
-      vy: -2 + Math.random() * 4,
-      direction,
+      x: 0, y: 0, vx: 0, vy: 0, life: 1,
+      phase: Math.random() * Math.PI * 2,
+      rotationSpeed: (Math.random() - .5) * 2.2,
+      drift: .45 + Math.random() * 1.35,
+      glow: 5 + Math.random() * 10,
+      size: 1.1 + Math.random() * 3.6,
+      opacity: .16 + Math.random() * .58,
+      direction: direction,
       targetDirection: direction,
       speed,
       minSpeed: 2.2 + Math.random() * 1.8,
-      maxSpeed: 7 + Math.random() * 6,
-      size: 1.1 + Math.random() * 3.6,
-      opacity: .16 + Math.random() * .58,
-      phase: Math.random() * Math.PI * 2,
-      drift: .45 + Math.random() * 1.35,
-      glow: 5 + Math.random() * 10,
+      maxSpeed: 7 + Math.random() * 6
+    }
   }
 
   function initializeSpores(count = 54) {
@@ -1826,5 +1843,81 @@
 
     renderMissionHud();
   }
-}
+
+  const LEVELS = [
+    { id: 1, name: "Outer Conservatory", duration: 105, movementLimit: 14 },
+    { id: 2, name: "Spore Gallery", duration: 95, movementLimit: 12 },
+    { id: 3, name: "Containment Core", duration: 85, movementLimit: 10 }
+  ];
+  const ACHIEVEMENTS = [
+    { id: "first_measurement", title: "First Reading", description: "Complete one successful measurement" },
+    { id: "surveyor", title: "Master Surveyor", description: "Complete 7 successful measurements" },
+    { id: "collision_free", title: "Untouchable", description: "Finish a mission without collisions" },
+    { id: "efficient", title: "Precision Pilot", description: "Finish within the level movement limit" },
+    { id: "all_levels", title: "Conservatory Champion", description: "Complete all three levels" }
+  ];
+
+  function loadProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (!saved || typeof saved !== "object") return JSON.parse(JSON.stringify(defaultProgress));
+      return {
+        ...JSON.parse(JSON.stringify(defaultProgress)),
+        ...saved,
+        unlockedLevels: Array.isArray(saved.unlockedLevels) ? saved.unlockedLevels : [1],
+        completedLevels: Array.isArray(saved.completedLevels) ? saved.completedLevels : [],
+        achievements: saved.achievements && typeof saved.achievements === "object" ? saved.achievements : {},
+        settings: { ...defaultProgress.settings, ...(saved.settings || {}) },
+        highScores: saved.highScores && typeof saved.highScores === "object" ? saved.highScores : {}
+      };
+    } catch (_) { return JSON.parse(JSON.stringify(defaultProgress)); }
+  }
+
+  function saveProgress() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (_) {}
+  }
+
+  function unlockAchievement(id) {
+    if (progress.achievements[id]) return false;
+    progress.achievements[id] = { unlockedAt: Date.now() };
+    const achievement = ACHIEVEMENTS.find(item => item.id === id);
+    if (achievement && achievementToast) {
+      achievementToastTitle.textContent = achievement.title;
+      achievementToast.classList.remove("hidden");
+      window.clearTimeout(unlockAchievement.toastTimer);
+      unlockAchievement.toastTimer = window.setTimeout(() => achievementToast.classList.add("hidden"), 3200);
+    }
+    saveProgress();
+    renderProgression();
+  }
+
+  function renderProgression() {
+    if (!levelSelect || !achievementList) return;
+    totalScoreDisplay.textContent = `${Math.max(0, progress.lifetimeScore).toLocaleString()} pts`;
+    levelSelect.replaceChildren();
+
+    LEVELS.forEach(level => {
+      const unlocked = progress.unlockedLevels.includes(level.id);
+      const completed = progress.completedLevels.includes(level.id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `level-card${unlocked ? "" : " locked"}${state.activeLevel === level.id ? " active" : ""}`;
+      button.disabled = !unlocked;
+      button.innerHTML = `<span class="level-number">${completed ? "✓" : String(level.id).padStart(2, "0")}</span><span><strong>${level.name}</strong><small>${unlocked ? (progress.highScores[level.id] ? `Best ${progress.highScores[level.id]}` : "Available") : "Locked"}</small></span>`;
+      button.addEventListener("click", () => { state.activeLevel = level.id; renderProgression(); });
+      levelSelect.appendChild(button);
+    });
+
+    achievementList.replaceChildren();
+    ACHIEVEMENTS.forEach(achievement => {
+      const unlocked = Boolean(progress.achievements[achievement.id]);
+      const item = document.createElement("div");
+      item.className = `achievement-item${unlocked ? " unlocked" : ""}`;
+      item.innerHTML = `<span class="achievement-icon">${unlocked ? "◆" : "◇"}</span><span><strong>${achievement.title}</strong><small>${achievement.description}</small></span>`;
+      achievementList.appendChild(item);
+    });
+    achievementCount.textContent = `${Object.keys(progress.achievements).length}/${ACHIEVEMENTS.length}`;
+  }
+
+  progress = loadProgress();
 })();
