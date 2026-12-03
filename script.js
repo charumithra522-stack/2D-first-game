@@ -24,6 +24,11 @@
   const CHALLENGE_DURATION = 105;
   const CHALLENGE_WARNING_SECONDS = 20;
 
+  const NODE_COLLISION_RADIUS = 34;
+  const NODE_VERTICAL_CLEARANCE = 68;
+  const NODE_SPRITE_RADIUS = 48;
+  const CANVAS_SAFE_X = { left: 0, right: BASE_W };
+
   let audioContext = null;
   let masterGain = null;
 
@@ -67,7 +72,8 @@
     leaves: [],
     readingsList: [],
     placementEffects: [],
-    movementTrails: []
+    movementTrails: [],
+    blockedMovementPreview: null
   };
 
   const plants = [
@@ -138,6 +144,7 @@
     state.readingsList = [];
     state.placementEffects = [];
     state.movementTrails = [];
+    state.blockedMovementPreview = null;
     plants.forEach(p => {
       p.measured = false;
       p.moveProgress = 1;
@@ -194,6 +201,18 @@
   function update(dt) {
     state.time += dt;
     if (state.mode !== "playing") return;
+
+    if (state.blockedMovementPreview) {
+      state.blockedMovementPreview.life -= dt;
+      if (state.blockedMovementPreview.life <= 0) state.blockedMovementPreview = null;
+    }
+
+    const gameStateValidation = validateGameState("update");
+    if (!gameStateValidation.valid) {
+      state.collisionErrors += 1;
+      state.failedObjectives += 1;
+      setCollisionWarning(`Invalid game state blocked: ${gameStateValidation.reason}`, gameStateValidation.occupant ? plants.indexOf(gameStateValidation.occupant) : state.selectedIndex);
+    }
 
     state.levelTime = Math.max(0, state.levelTime - dt);
     if (state.levelTime <= 0) {
@@ -419,32 +438,25 @@
   function moveSelectedToRail(canvasX, canvasY) {
     if (state.selectedIndex === null) return false;
 
-    if (state.contaminationActive) {
-      state.failedObjectives += 1;
-      state.contaminationAttempts += 1;
+    const rail = measurementRails.find(candidate => pointInsideRail(canvasX, canvasY, candidate));
+    if (!rail) {
+      state.blockedMovementPreview = { x: canvasX, y: canvasY, code: "shaft-boundary", life: 1.4 };
       playCollisionSound();
-      addScoreFeedback(-10, "LOCKED ATTEMPT -10");
-      setCollisionWarning("Contamination active — node arrangements locked", state.selectedIndex);
-      burst(canvasX, canvasY, 10, "#b7d66f");
+      setCollisionWarning("Blocked: pointer is outside every measurement shaft", state.selectedIndex);
       return true;
     }
-
-    const rail = measurementRails.find(candidate =>
-      canvasX >= candidate.leftBound && canvasX <= candidate.rightBound
-      && canvasY >= candidate.top && canvasY <= candidate.bottom
-    );
-    if (!rail) return false;
 
     const plant = plants[state.selectedIndex];
     const clampedY = Math.max(rail.top, Math.min(rail.bottom - 10, canvasY));
     const targetElevation = canvasYToElevation(clampedY, rail);
 
-    const validation = validateRailDestination(plant, rail, clampedY);
+    const validation = validateMovement(plant, rail, clampedY);
     if (!validation.valid) {
       state.collisionErrors += 1;
       state.failedObjectives += 1;
-      addScoreFeedback(-25, "FAILED ARRANGEMENT -25");
-      setActionFeedback(validation.reason, "error", validation.occupant ? plants.indexOf(validation.occupant) : null);
+      state.blockedMovementPreview = { x: rail.x, y: clampedY, code: validation.code, life: 1.8 };
+      playCollisionSound();
+      setActionFeedback(validation.reason, "error", validation.occupant ? plants.indexOf(validation.occupant) : state.selectedIndex);
       burst(rail.x, clampedY, 10, "#cf604f");
       return true;
     }
@@ -453,6 +465,7 @@
     playMovementSound();
     addScoreFeedback(movementEfficiency, `NODE ARRANGED +${movementEfficiency}`, "#d8efad");
     setActionFeedback(validation.reason, "valid", state.selectedIndex);
+    state.blockedMovementPreview = null;
     plant.fromX = plant.x;
     plant.fromH = plant.h;
     plant.targetX = rail.x;
@@ -501,40 +514,120 @@
   }
 
   function validateRailDestination(plant, rail, targetY) {
+    return validateMovement(plant, rail, targetY);
+  }
+
+  function circlesOverlap(ax, ay, ar, bx, by, br) {
+    const dx = ax - bx;
+    const dy = ay - by;
+    const radii = ar + br;
+    return dx * dx + dy * dy < radii * radii;
+  }
+
+  function pointInsideRail(canvasX, canvasY, rail) {
+    return canvasX >= rail.leftBound && canvasX <= rail.rightBound
+      && canvasY >= rail.top && canvasY <= rail.bottom;
+  }
+
+  function getNodeCenter(plant) {
+    return { x: plant.x, y: plant.base - plant.h };
+  }
+
+  function validateMovement(plant, rail, targetY, options = {}) {
+    const result = {
+      valid: false,
+      code: "invalid",
+      reason: "Invalid movement request.",
+      occupant: null,
+      targetX: rail ? rail.x : null,
+      targetY: Number.isFinite(targetY) ? targetY : null
+    };
+
     if (!plant || !rail || !Number.isFinite(targetY)) {
-      return { valid: false, reason: "Invalid node or rail destination.", code: "invalid" };
+      return { ...result, code: "invalid-request", reason: "Invalid node, rail, or destination." };
     }
 
-    if (!plant.permittedRailIds.includes(rail.id)) {
+    if (state.mode !== "playing") {
+      return { ...result, code: "game-paused", reason: "Movement is locked while the survey is paused or finished." };
+    }
+
+    if (state.contaminationActive) {
+      return { ...result, code: "contamination", reason: "Contamination window: shaft movement is locked." };
+    }
+
+    if (plant.measured) {
+      return { ...result, code: "node-secured", reason: `${plant.id} is already secured and cannot move.` };
+    }
+
+    if (plant.moveProgress < 1) {
+      return { ...result, code: "node-moving", reason: `${plant.id} is already in motion. Wait for it to settle.` };
+    }
+
+    if (state.movingIndex !== null && state.movingIndex !== plants.indexOf(plant)) {
+      return { ...result, code: "movement-active", reason: "Another node is still moving. Wait for it to settle." };
+    }
+
+    const destinationX = rail.x;
+    const destinationY = targetY;
+
+    if (destinationX - NODE_SPRITE_RADIUS < CANVAS_SAFE_X.left
+      || destinationX + NODE_SPRITE_RADIUS > CANVAS_SAFE_X.right
+      || destinationY - NODE_SPRITE_RADIUS < rail.top
+      || destinationY + NODE_SPRITE_RADIUS > rail.bottom) {
+      return { ...result, code: "shaft-boundary", reason: `Canvas and shaft boundary exceeded for ${rail.shaftId}.` };
+    }
+
+    if (destinationY < rail.top || destinationY > rail.bottom) {
+      return { ...result, code: "shaft-boundary", reason: `${rail.shaftId} boundary exceeded; destination remains inside ${rail.top}-${rail.bottom}px.` };
+    }
+
+    if (!Array.isArray(plant.permittedRailIds) || !plant.permittedRailIds.includes(rail.id)) {
       return {
-        valid: false,
+        ...result,
         code: "shaft-route",
-        reason: `${plant.id} cannot move to ${rail.shaftId}. Permitted routes: ${plant.permittedRailIds.join(" → ")}.`
+        reason: `${plant.id} cannot enter ${rail.shaftId}. Permitted routes: ${plant.permittedRailIds.join(" → ")}.`
       };
     }
 
-    const occupants = plants.filter(candidate => {
-      if (candidate === plant || !candidate.railId) return false;
-      return candidate.railId === rail.id;
-    });
+    const occupiedRails = new Set(plants.filter(occupant => occupant !== plant && occupant.railId).map(occupant => occupant.railId));
 
-    for (const occupant of occupants) {
-      if (occupant.polarity === plant.polarity) {
+    for (const occupant of plants) {
+      if (occupant === plant || occupant.moveProgress < 1) continue;
+
+      const occupantCenter = getNodeCenter(occupant);
+
+      if (occupant.railId === rail.id
+        && circlesOverlap(destinationX, destinationY, NODE_COLLISION_RADIUS,
+          occupantCenter.x, occupantCenter.y, NODE_COLLISION_RADIUS)) {
         return {
-          valid: false,
-          code: "same-charge",
+          ...result,
+          code: "node-collision",
           occupant,
-          reason: `Same charge rejected: ${plant.id} (${plant.polarity}) cannot share Rail ${rail.id} with ${occupant.id}.`
+          reason: `Circular node collision: ${plant.id} overlaps ${occupant.id} in ${rail.shaftId}.`
         };
       }
 
-      const occupantY = occupant.base - occupant.h;
-      if (Math.abs(occupantY - targetY) < 72) {
+      if (occupant.railId === rail.id
+        && Math.abs(occupantCenter.y - destinationY) < NODE_VERTICAL_CLEARANCE) {
         return {
-          valid: false,
-          code: "spatial-collision",
+          ...result,
+          code: occupant.polarity === plant.polarity ? "same-charge" : "spatial-collision",
           occupant,
-          reason: `Spatial collision: ${plant.id} is too close to opposite-charge node ${occupant.id} on Rail ${rail.id}.`
+          reason: occupant.polarity === plant.polarity
+            ? `Same charge rejected: ${plant.id} and ${occupant.id} cannot share ${rail.shaftId}.`
+            : `Vertical clearance violation: ${plant.id} needs ${NODE_VERTICAL_CLEARANCE}px from ${occupant.id}.`
+        };
+      }
+
+      if (occupiedRails.has(occupant.railId)
+        && occupant.railId !== rail.id
+        && Math.abs(occupantCenter.x - destinationX) < NODE_SPRITE_RADIUS
+        && Math.abs(occupantCenter.y - destinationY) < NODE_COLLISION_RADIUS * 2) {
+        return {
+          ...result,
+          code: "shaft-collision",
+          occupant,
+          reason: `Cross-shaft collision with ${occupant.id} near ${rail.shaftId}.`
         };
       }
     }
@@ -542,9 +635,10 @@
     return {
       valid: true,
       code: "valid",
-      reason: occupants.length
-        ? `Valid: opposite charge accepted on Rail ${rail.id} with safe vertical spacing.`
-        : `Valid: ${plant.id} assigned to Rail ${rail.id}.`
+      reason: `Valid route: ${plant.id} may enter ${rail.shaftId} through Rail ${rail.id}.`,
+      occupant: null,
+      targetX: destinationX,
+      targetY: destinationY
     };
   }
 
@@ -597,7 +691,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145; x < 1200; x += 190) {
+    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -834,110 +928,38 @@
   }
 
   function drawEffects() {
-    const challengeSeconds = Math.max(0, Math.ceil(state.levelTime));
-    if (challengeSeconds <= CHALLENGE_WARNING_SECONDS && state.mode === "playing") {
-      const urgency = challengeSeconds <= 5 ? 1 : .58;
-      const pulse = (Math.sin(state.time * (challengeSeconds <= 5 ? 9 : 5)) + 1) * .5;
+    if (state.blockedMovementPreview) {
+      const preview = state.blockedMovementPreview;
+      const alpha = Math.min(1, preview.life);
+      const pulse = 30 + Math.sin(state.time * 12) * 7;
+
       ctx.save();
-      ctx.strokeStyle = `rgba(219,78,63,${(.12 + pulse * .18) * urgency})`;
-      ctx.lineWidth = 18;
-      ctx.strokeRect(9, 9, BASE_W - 18, BASE_H - 18);
-      ctx.restore();
-    }
-
-    if (state.contaminationActive) {
-      const pulse = .035 + (Math.sin(state.time * 6) + 1) * .018;
-      ctx.fillStyle = `rgba(128,42,48,${pulse})`;
-      ctx.fillRect(0, 0, BASE_W, BASE_H);
-
-      plants.forEach((plant, index) => {
-        ctx.save();
-        ctx.translate(plant.x, plant.base - plant.h);
-        ctx.rotate(state.time * (.45 + index * .08));
-        ctx.strokeStyle = `rgba(192,220,104,${.35 + Math.sin(state.time * 5 + index) * .18})`;
-        ctx.lineWidth = 3;
-        ctx.setLineDash([8, 8]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 34 + Math.sin(state.time * 4 + index) * 5, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      });
-    }
-
-    state.ripples.forEach(r => {
-      ctx.strokeStyle = `rgba(242,220,137,${r.life * .8})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(r.x, r.y, (1 - r.life) * 70 + 12, 0, Math.PI * 2); ctx.stroke();
-    });
-    state.particles.forEach(part => {
-      ctx.globalAlpha = Math.min(1, part.life * 2);
-      ctx.fillStyle = part.color;
-      ctx.beginPath(); ctx.arc(part.x, part.y, 2.2, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-    });
-
-    if (state.measurementConfirmation) {
-      const confirmation = state.measurementConfirmation;
-      const progress = 1 - confirmation.life;
-      ctx.save();
-      ctx.translate(confirmation.x, confirmation.y);
-      ctx.shadowColor = "rgba(244,225,135,.95)";
-      ctx.shadowBlur = 24;
-      ctx.strokeStyle = `rgba(250,231,145,${confirmation.life})`;
+      ctx.globalAlpha = alpha;
+      ctx.translate(preview.x, preview.y);
+      ctx.shadowColor = "rgba(205,78,67,.95)";
+      ctx.shadowBlur = 20;
+      ctx.strokeStyle = "#dc6253";
+      ctx.fillStyle = "rgba(220,98,83,.12)";
       ctx.lineWidth = 4;
+      ctx.setLineDash([9, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, 18 + progress * 42, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.rotate(progress * Math.PI * 2);
-      ctx.beginPath();
-      ctx.moveTo(-46, 0); ctx.lineTo(-34, 0);
-      ctx.moveTo(34, 0); ctx.lineTo(46, 0);
-      ctx.moveTo(0, -46); ctx.lineTo(0, -34);
-      ctx.moveTo(0, 34); ctx.lineTo(0, 46);
-      ctx.stroke();
-      ctx.restore();
-
-      if (state.lastMeasurement) {
-        ctx.save();
-        ctx.textAlign = "center";
-        ctx.font = "700 12px DM Sans";
-        ctx.fillStyle = `rgba(250,236,170,${confirmation.life})`;
-        ctx.fillText(`${state.lastMeasurement.elevation.toFixed(1)} m`, confirmation.x, confirmation.y - 58);
-        ctx.restore();
-      }
-    }
-
-    state.movementTrails.forEach(trail => {
-      const progress = 1 - trail.life;
-      const x = trail.fromX + (trail.toX - trail.fromX) * progress;
-      const y = trail.fromY + (trail.toY - trail.fromY) * progress;
-      ctx.save();
-      ctx.strokeStyle = `rgba(244,224,146,${trail.life * .7})`;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 9]);
-      ctx.beginPath();
-      ctx.moveTo(trail.fromX, trail.fromY);
-      ctx.lineTo(x, y);
+      ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = `rgba(255,245,190,${trail.life})`;
-      ctx.beginPath();
-      ctx.arc(x, y, 5 + progress * 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
 
-    state.placementEffects.forEach(effect => {
-      ctx.save();
-      ctx.shadowColor = "rgba(244,224,146,.95)";
-      ctx.shadowBlur = 18;
-      ctx.strokeStyle = `rgba(247,231,155,${effect.life})`;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(effect.x, effect.y, 18 + (1 - effect.life) * 38, 0, Math.PI * 2);
+      ctx.moveTo(-22, -22); ctx.lineTo(22, 22);
+      ctx.moveTo(22, -22); ctx.lineTo(-22, 22);
       ctx.stroke();
+
+      ctx.fillStyle = "#ffe1d5";
+      ctx.font = "700 9px DM Sans";
+      ctx.textAlign = "center";
+      ctx.fillText("BLOCKED", 0, pulse + 18);
       ctx.restore();
-    });
+    }
   }
 
   function drawSpores() {
@@ -966,6 +988,54 @@
       ctx.fill();
       ctx.restore();
     });
+  }
+
+  function drawVines() {
+    ctx.save();
+    ctx.strokeStyle = "rgba(74,112,76,.42)";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 5; i++) {
+      const x = 20 + i * 260;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(x - 35, 110, x + 55, 210, x - 10, 330);
+      ctx.stroke();
+      for (let y = 70; y < 300; y += 48) {
+        drawLeaf(x + Math.sin(y) * 18, y, .36, i % 2 ? -.7 : .7, "rgba(79,116,79,.72)");
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawFlower(x, y, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = color;
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.ellipse(0, -size * .75, size * .38, size * .75, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#e8d28e";
+    ctx.beginPath();
+    ctx.arc(0, 0, size * .35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawScientificEquipment() {
+    ctx.save();
+    ctx.strokeStyle = "rgba(58,91,69,.78)";
+    ctx.fillStyle = "rgba(221,224,194,.86)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(115, 548); ctx.lineTo(115, 500); ctx.lineTo(145, 500); ctx.stroke();
+    ctx.beginPath(); ctx.arc(115, 500, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(1165, 548); ctx.lineTo(1165, 506); ctx.lineTo(1192, 506); ctx.stroke();
+    ctx.beginPath(); ctx.arc(1165, 506, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 
   function drawMeasurementRail(rail) {
@@ -1282,5 +1352,39 @@
     notes.forEach((frequency, index) => {
       playTone(frequency, 0.38, { level: 0.08, type: "triangle", delay: index * 0.12 });
     });
+  }
+
+  function validateGameState(context = "update") {
+    for (const plant of plants) {
+      if (!plant || !Number.isFinite(plant.x) || !Number.isFinite(plant.h)) {
+        return { valid: false, code: "invalid-node-state", reason: `${plant && plant.id ? plant.id : "Unknown node"} has an invalid position.` };
+      }
+
+      if (plant.railId) {
+        const rail = measurementRails.find(candidate => candidate.id === plant.railId);
+        if (!rail) return { valid: false, code: "invalid-rail-state", reason: `${plant.id} references a missing rail.` };
+
+        const center = getNodeCenter(plant);
+        if (!pointInsideRail(center.x, center.y, rail)) {
+          return { valid: false, code: "shaft-boundary", reason: `${plant.id} escaped ${rail.shaftId}.` };
+        }
+      }
+    }
+
+    for (let i = 0; i < plants.length; i++) {
+      const first = plants[i];
+      const firstCenter = getNodeCenter(first);
+      for (let j = i + 1; j < plants.length; j++) {
+        const second = plants[j];
+        const secondCenter = getNodeCenter(second);
+        if (first.railId && first.railId === second.railId
+          && circlesOverlap(firstCenter.x, firstCenter.y, NODE_COLLISION_RADIUS,
+            secondCenter.x, secondCenter.y, NODE_COLLISION_RADIUS)) {
+          return { valid: false, code: "node-collision", occupant: second, reason: `${first.id} and ${second.id} occupy the same rail position.` };
+        }
+      }
+    }
+
+    return { valid: true, code: "valid", reason: `Game state valid (${context}).` };
   }
 })();
