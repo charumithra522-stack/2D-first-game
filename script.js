@@ -32,6 +32,10 @@
     targetIndex: 0,
     selectedIndex: null,
     movingIndex: null,
+    referenceIndex: null,
+    lastMeasurement: null,
+    measurementConfirmation: null,
+    measurementConfirmationTimer: 0,
     collisionWarning: null,
     warningTimer: 0,
     contaminationActive: false,
@@ -92,6 +96,10 @@
     state.targetIndex = 0;
     state.selectedIndex = null;
     state.movingIndex = null;
+    state.referenceIndex = null;
+    state.lastMeasurement = null;
+    state.measurementConfirmation = null;
+    state.measurementConfirmationTimer = 0;
     state.collisionWarning = null;
     state.warningTimer = 0;
     state.contaminationActive = false;
@@ -177,6 +185,14 @@
       if (state.warningTimer <= 0) state.collisionWarning = null;
     }
 
+    if (state.measurementConfirmationTimer > 0) {
+      state.measurementConfirmationTimer -= dt;
+      if (state.measurementConfirmation) {
+        state.measurementConfirmation.life = Math.max(0, state.measurementConfirmationTimer / 2.2);
+      }
+      if (state.measurementConfirmationTimer <= 0) state.measurementConfirmation = null;
+    }
+
     state.contaminationTimer -= dt;
     if (state.contaminationActive) {
       if (state.contaminationTimer <= 0) {
@@ -259,15 +275,24 @@
         Math.abs(candidate.x - targetX) < Math.abs(nearest.x - targetX) ? candidate : nearest,
       measurementRails[0]);
       const elevation = canvasYToElevation(targetY, rail);
-      plant.elevation = elevation;
       plant.railId = rail.id;
+      plant.elevation = elevation;
+
+      const reference = state.referenceIndex === null ? null : plants[state.referenceIndex];
+      const measurement = getElevationDifference(plant, reference);
       plant.measured = true;
       state.readings++;
-      const accuracy = Math.max(20, Math.round(100 - distance / 1.55));
-      state.score += accuracy;
-      state.readingsList.push({ x: targetX, y: targetY, life: 1 });
-      state.ripples.push({ x: targetX, y: targetY, life: 1 });
-      burst(targetX, targetY, 22);
+      state.lastMeasurement = {
+        plantId: plant.id,
+        railId: rail.id,
+        elevation: measurement.absolute,
+        difference: measurement.difference,
+        referenceId: reference ? reference.id : null,
+        referenceElevation: reference ? measurement.reference : null
+      };
+      state.referenceIndex = plants.indexOf(plant);
+      state.measurementConfirmation = { x: targetX, y: targetY, life: 1 };
+      state.measurementConfirmationTimer = 2.2;
     } else {
       state.score = Math.max(0, state.score - 5);
       burst(tipX, tipY, 7, "#bcae78");
@@ -581,23 +606,21 @@
     ctx.textAlign = "right";
     ctx.fillText(`STATUS ${state.contaminationActive ? "CONTAMINATION" : state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
 
-    const challengeSeconds = Math.max(0, Math.ceil(state.levelTime));
-    const lowTime = challengeSeconds <= CHALLENGE_WARNING_SECONDS;
-    const pulse = lowTime ? .7 + Math.sin(state.time * (challengeSeconds <= 5 ? 9 : 5)) * .3 : 0;
-    ctx.textAlign = "center";
-    ctx.save();
-    ctx.shadowColor = lowTime ? `rgba(255,88,70,${pulse})` : "rgba(239,220,142,.22)";
-    ctx.shadowBlur = lowTime ? 22 : 8;
-    ctx.fillStyle = lowTime ? `rgba(128,48,43,${.84 + pulse * .12})` : "rgba(28,60,48,.94)";
-    roundedRect(535, 92, 210, 72, 14); ctx.fill();
-    ctx.fillStyle = lowTime ? "#ffe3c4" : "#f1dda1";
-    ctx.font = "700 10px DM Sans";
-    ctx.fillText(lowTime ? "⚠ TIME CRITICAL" : "CHALLENGE TIME", 640, 112);
-    ctx.font = "700 38px DM Sans";
-    ctx.fillText(`${challengeSeconds}s`, 640, 148);
-    ctx.restore();
-
-    ctx.fillText(`TIME ${challengeSeconds}s`, 1222, 682);
+    if (state.lastMeasurement) {
+      const measurement = state.lastMeasurement;
+      const differenceText = measurement.referenceId
+        ? `${measurement.difference >= 0 ? "+" : ""}${measurement.difference.toFixed(1)} m Δ vs ${measurement.referenceId}`
+        : "BASE REFERENCE";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(55,91,70,.96)";
+      roundedRect(785, 92, 290, 54, 12); ctx.fill();
+      ctx.fillStyle = "#e6efca";
+      ctx.font = "700 10px DM Sans";
+      ctx.fillText(`MEASURED ${measurement.plantId} · RAIL ${measurement.railId}`, 930, 110);
+      ctx.fillStyle = "#f1dda1";
+      ctx.font = "700 13px DM Sans";
+      ctx.fillText(`${measurement.elevation.toFixed(1)} m  ·  ${differenceText}`, 930, 132);
+    }
   }
 
   function drawEffects() {
@@ -642,6 +665,37 @@
       ctx.beginPath(); ctx.arc(part.x, part.y, 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
     });
+
+    if (state.measurementConfirmation) {
+      const confirmation = state.measurementConfirmation;
+      const progress = 1 - confirmation.life;
+      ctx.save();
+      ctx.translate(confirmation.x, confirmation.y);
+      ctx.shadowColor = "rgba(244,225,135,.95)";
+      ctx.shadowBlur = 24;
+      ctx.strokeStyle = `rgba(250,231,145,${confirmation.life})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 + progress * 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(progress * Math.PI * 2);
+      ctx.beginPath();
+      ctx.moveTo(-46, 0); ctx.lineTo(-34, 0);
+      ctx.moveTo(34, 0); ctx.lineTo(46, 0);
+      ctx.moveTo(0, -46); ctx.lineTo(0, -34);
+      ctx.moveTo(0, 34); ctx.lineTo(0, 46);
+      ctx.stroke();
+      ctx.restore();
+
+      if (state.lastMeasurement) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "700 12px DM Sans";
+        ctx.fillStyle = `rgba(250,236,170,${confirmation.life})`;
+        ctx.fillText(`${state.lastMeasurement.elevation.toFixed(1)} m`, confirmation.x, confirmation.y - 58);
+        ctx.restore();
+      }
+    }
   }
 
   function drawSpores() {
@@ -857,4 +911,24 @@
   resize();
   initializeSpores();
   requestAnimationFrame(loop);
+
+  function getNodeElevation(plant) {
+    const rail = measurementRails.find(candidate => candidate.id === plant.railId)
+      || measurementRails.reduce((nearest, candidate) =>
+        Math.abs(candidate.x - plant.x) < Math.abs(nearest.x - plant.x) ? candidate : nearest,
+      measurementRails[0]);
+    const canvasY = plant.base - plant.h;
+    return canvasYToElevation(canvasY, rail);
+  }
+
+  function getElevationDifference(selectedPlant, referencePlant) {
+    if (!referencePlant) return { absolute: getNodeElevation(selectedPlant), difference: 0 };
+    const selectedElevation = getNodeElevation(selectedPlant);
+    const referenceElevation = getNodeElevation(referencePlant);
+    return {
+      absolute: selectedElevation,
+      difference: selectedElevation - referenceElevation,
+      reference: referenceElevation
+    };
+  }
 })();
