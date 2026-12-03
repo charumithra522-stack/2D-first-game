@@ -71,20 +71,21 @@
   };
 
   const plants = [
-    { id: "SPR-01", x: 150, base: 560, h: 285, type: "fern", name: "Dusky Spore Fern", charge: 86, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "A", targetElevation: 24, moveProgress: 1 },
-    { id: "SPR-02", x: 330, base: 560, h: 350, type: "palma", name: "Amber Crown", charge: 71, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "A", targetElevation: 17, moveProgress: 1 },
-    { id: "SPR-03", x: 510, base: 560, h: 245, type: "fern", name: "Glasshouse Moss", charge: 93, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "B", targetElevation: 28, moveProgress: 1 },
-    { id: "SPR-04", x: 690, base: 560, h: 325, type: "palma", name: "Violet Calyx", charge: 66, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "B", targetElevation: 12, moveProgress: 1 },
-    { id: "SPR-05", x: 870, base: 560, h: 210, type: "fern", name: "Copper Bracken", charge: 78, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "C", targetElevation: 26, moveProgress: 1 },
-    { id: "SPR-06", x: 1050, base: 560, h: 380, type: "palma", name: "Thorn Star", charge: 89, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "C", targetElevation: 9, moveProgress: 1 },
-    { id: "SPR-07", x: 1180, base: 560, h: 290, type: "fern", name: "Night Bloom", charge: 74, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "D", targetElevation: 20, moveProgress: 1 }
+    { id: "SPR-01", x: 150, base: 560, h: 285, type: "fern", name: "Dusky Spore Fern", charge: 86, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "A", targetElevation: 24, permittedRailIds: ["A", "B"], moveProgress: 1 },
+    { id: "SPR-02", x: 300, base: 560, h: 350, type: "palma", name: "Amber Crown", charge: 71, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "B", targetElevation: 17, permittedRailIds: ["A", "B", "C"], moveProgress: 1 },
+    { id: "SPR-03", x: 510, base: 560, h: 245, type: "fern", name: "Glasshouse Moss", charge: 93, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "C", targetElevation: 28, permittedRailIds: ["B", "C", "D"], moveProgress: 1 },
+    { id: "SPR-04", x: 690, base: 560, h: 325, type: "palma", name: "Violet Calyx", charge: 66, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "D", targetElevation: 12, permittedRailIds: ["C", "D", "E"], moveProgress: 1 },
+    { id: "SPR-05", x: 870, base: 560, h: 210, type: "fern", name: "Copper Bracken", charge: 78, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "D", targetElevation: 26, permittedRailIds: ["B", "C", "D"], moveProgress: 1 },
+    { id: "SPR-06", x: 1050, base: 560, h: 380, type: "palma", name: "Thorn Star", charge: 89, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "E", targetElevation: 9, permittedRailIds: ["D", "E"], moveProgress: 1 },
+    { id: "SPR-07", x: 1180, base: 560, h: 290, type: "fern", name: "Night Bloom", charge: 74, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "E", targetElevation: 20, permittedRailIds: ["D", "E"], moveProgress: 1 }
   ];
 
   const measurementRails = [
-    { id: "A", x: 205, leftBound: 189, rightBound: 221, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 },
-    { id: "B", x: 485, leftBound: 469, rightBound: 501, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 },
-    { id: "C", x: 765, leftBound: 749, rightBound: 781, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 },
-    { id: "D", x: 1045, leftBound: 1029, rightBound: 1061, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 }
+    { id: "A", shaftId: "Shaft A-1", x: 115, leftBound: 99, rightBound: 131, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5, connectedTo: ["B"] },
+    { id: "B", shaftId: "Shaft B-2", x: 365, leftBound: 349, rightBound: 381, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5, connectedTo: ["A", "C"] },
+    { id: "C", shaftId: "Shaft C-3", x: 615, leftBound: 599, rightBound: 631, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5, connectedTo: ["B", "D"] },
+    { id: "D", shaftId: "Shaft D-4", x: 865, leftBound: 849, rightBound: 881, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5, connectedTo: ["C", "E"] },
+    { id: "E", shaftId: "Shaft E-5", x: 1115, leftBound: 1099, rightBound: 1131, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5, connectedTo: ["D"] }
   ];
 
   function canvasYToElevation(y, rail) {
@@ -504,6 +505,14 @@
       return { valid: false, reason: "Invalid node or rail destination.", code: "invalid" };
     }
 
+    if (!plant.permittedRailIds.includes(rail.id)) {
+      return {
+        valid: false,
+        code: "shaft-route",
+        reason: `${plant.id} cannot move to ${rail.shaftId}. Permitted routes: ${plant.permittedRailIds.join(" → ")}.`
+      };
+    }
+
     const occupants = plants.filter(candidate => {
       if (candidate === plant || !candidate.railId) return false;
       return candidate.railId === rail.id;
@@ -588,7 +597,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
+    for (let x = 145; x < 1200; x += 190) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -765,12 +774,13 @@
     ctx.textAlign = "center";
     if (state.selectedIndex !== null) {
       const selected = plants[state.selectedIndex];
+      const route = selected.permittedRailIds.join("–");
       const selectedRail = measurementRails.find(rail => rail.id === selected.railId)
         || measurementRails.reduce((nearest, candidate) =>
           Math.abs(candidate.x - selected.x) < Math.abs(nearest.x - selected.x) ? candidate : nearest,
         measurementRails[0]);
       const selectedElevation = canvasYToElevation(selected.base - selected.h, selectedRail);
-      ctx.fillText(`SELECTED ${selected.id}  ·  ${selected.polarity.toUpperCase()} ${selected.charge}%  ·  RAIL ${selectedRail.id}  ·  ${selectedElevation.toFixed(1)} m`, 640, 661);
+      ctx.fillText(`SELECTED ${selected.id}  ·  ROUTE ${route}  ·  RAIL ${selectedRail.id}  ·  ${selectedElevation.toFixed(1)} m`, 640, 661);
     } else {
       ctx.fillText("SELECT A BOTANICAL NODE", 640, 661);
     }
@@ -980,7 +990,7 @@
     ctx.fillStyle = "rgba(77,104,78,.88)";
     ctx.font = "700 10px DM Sans";
     ctx.textAlign = "center";
-    ctx.fillText(`RAIL ${rail.id}`, x, top - 20);
+    ctx.fillText(`RAIL ${rail.id} · ${rail.shaftId}`, x, top - 20);
 
     ctx.textAlign = "right";
     ctx.font = "600 9px DM Sans";
@@ -1027,10 +1037,44 @@
     ctx.restore();
   }
 
+  function drawShaftConnections() {
+    ctx.save();
+    ctx.strokeStyle = "rgba(225,215,158,.62)";
+    ctx.fillStyle = "rgba(225,215,158,.78)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([9, 8]);
+
+    for (let i = 0; i < measurementRails.length - 1; i++) {
+      const left = measurementRails[i];
+      const right = measurementRails[i + 1];
+      const y = 196;
+      ctx.beginPath();
+      ctx.moveTo(left.x, y);
+      ctx.lineTo(right.x, y);
+      ctx.stroke();
+
+      [left.x, right.x].forEach(x => {
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    ctx.setLineDash([]);
+    ctx.font = "700 9px DM Sans";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(49,87,69,.92)";
+    measurementRails.forEach(rail => {
+      ctx.fillText(rail.shaftId, rail.x, 188);
+    });
+    ctx.restore();
+  }
+
   function draw() {
     ctx.clearRect(0, 0, BASE_W, BASE_H);
     drawBackground();
     drawVines();
+    drawShaftConnections();
     measurementRails.forEach(drawMeasurementRail);
     plants.forEach((plant, i) => {
       drawPlant(plant, i);
