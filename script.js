@@ -42,7 +42,7 @@
 
   const CONTAMINATION_INTERVAL = 18;
   const CONTAMINATION_DURATION = 6;
-  const CHALLENGE_DURATION = 105;
+  const CHALLENGE_DURATION = 150;
   const CHALLENGE_WARNING_SECONDS = 20;
   const CONTAMINATION_PATTERNS = [
     { id: "drift", name: "Spore Drift", density: 54, speed: 1.0, duration: 5, interval: 20, direction: 1, color: "rgba(128,42,48,.035)" },
@@ -123,7 +123,10 @@
     { id: "SPR-04", x: 690, base: 560, h: 325, type: "palma", name: "Violet Calyx", charge: 66, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "D", targetElevation: 12, permittedRailIds: ["C", "D", "E"], moveProgress: 1 },
     { id: "SPR-05", x: 870, base: 560, h: 210, type: "fern", name: "Copper Bracken", charge: 78, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "D", targetElevation: 26, permittedRailIds: ["B", "C", "D"], moveProgress: 1 },
     { id: "SPR-06", x: 1050, base: 560, h: 380, type: "palma", name: "Thorn Star", charge: 89, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "E", targetElevation: 9, permittedRailIds: ["D", "E"], moveProgress: 1 },
-    { id: "SPR-07", x: 1180, base: 560, h: 290, type: "fern", name: "Night Bloom", charge: 74, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "E", targetElevation: 20, permittedRailIds: ["D", "E"], moveProgress: 1 }
+    { id: "SPR-07", x: 1180, base: 560, h: 290, type: "fern", name: "Night Bloom", charge: 74, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "E", targetElevation: 20, permittedRailIds: ["D", "E"], moveProgress: 1 },
+    { id: "SPR-08", x: 210, base: 560, h: 270, type: "palma", name: "Prism Orchid", charge: 82, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "A", targetElevation: 18, permittedRailIds: ["A", "B", "C"], moveProgress: 1 },
+    { id: "SPR-09", x: 780, base: 560, h: 305, type: "fern", name: "Cinder Frond", charge: 95, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "C", targetElevation: 14, permittedRailIds: ["B", "C", "D"], moveProgress: 1 },
+    { id: "SPR-10", x: 1120, base: 560, h: 225, type: "palma", name: "Crown of Glass", charge: 69, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "E", targetElevation: 24, permittedRailIds: ["C", "D", "E"], moveProgress: 1 }
   ];
 
   const measurementRails = [
@@ -794,7 +797,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200, x += 190, i++) {
+    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -1052,516 +1055,6 @@
     ctx.restore();
   }
 
-  function drawEffects() {
-    if (!state.contaminationActive && state.contaminationWarningTimer <= 5 && state.mode === "playing") {
-      const seconds = Math.max(1, Math.ceil(state.contaminationWarningTimer));
-      const nextPatternIndex = Math.min(CONTAMINATION_PATTERNS.length - 1, Math.floor(state.contaminationCycle / 2));
-      const nextPattern = CONTAMINATION_PATTERNS[nextPatternIndex];
-      const urgency = 1 - state.contaminationWarningTimer / 5;
-
-      ctx.save();
-      ctx.strokeStyle = `rgba(224,97,69,${.18 + urgency * .35})`;
-      ctx.lineWidth = 8 + urgency * 8;
-      ctx.strokeRect(8, 8, BASE_W - 16, BASE_H - 16);
-
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(91,54,48,.94)";
-      roundedRect(460, 142, 360, 64, 12);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(255,184,125,${.55 + urgency * .45})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(460, 142, 360, 64, 12);
-      ctx.stroke();
-
-      ctx.fillStyle = "#ffe2bb";
-      ctx.font = "700 12px DM Sans";
-      ctx.fillText(`WARNING · ${nextPattern.name}`, 640, 166);
-      ctx.font = "700 18px DM Sans";
-      ctx.fillText(`NODE MOVEMENT LOCKS IN ${seconds}s`, 640, 191);
-      ctx.restore();
-    }
-
-    if (state.contaminationActive && state.contaminationPattern) {
-      const remaining = Math.max(0, Math.ceil(state.contaminationTimer));
-      ctx.save();
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(94,48,48,.94)";
-      roundedRect(510, 142, 260, 58, 12);
-      ctx.fill();
-      ctx.fillStyle = "#ffe5c4";
-      ctx.font = "700 12px DM Sans";
-      ctx.fillText(state.contaminationPattern.name.toUpperCase(), 640, 164);
-      ctx.font = "700 16px DM Sans";
-      ctx.fillText(`LOCKED · ${remaining}s`, 640, 188);
-      ctx.restore();
-    }
-
-    if (state.blockedMovementPreview) {
-      const preview = state.blockedMovementPreview;
-      const alpha = Math.min(1, preview.life);
-      const pulse = 30 + Math.sin(state.time * 12) * 7;
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(preview.x, preview.y);
-      ctx.shadowColor = "rgba(205,78,67,.95)";
-      ctx.shadowBlur = 20;
-      ctx.strokeStyle = "#dc6253";
-      ctx.fillStyle = "rgba(220,98,83,.12)";
-      ctx.lineWidth = 4;
-      ctx.setLineDash([9, 6]);
-      ctx.beginPath();
-      ctx.arc(0, 0, pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(-22, -22); ctx.lineTo(22, 22);
-      ctx.moveTo(22, -22); ctx.lineTo(-22, 22);
-      ctx.stroke();
-
-      ctx.fillStyle = "#ffe1d5";
-      ctx.font = "700 9px DM Sans";
-      ctx.textAlign = "center";
-      ctx.fillText("BLOCKED", 0, pulse + 18);
-      ctx.restore();
-    }
-  }
-
-  function drawSpores() {
-    state.spores.forEach(spore => {
-      const activeFactor = state.contaminationActive ? 1.28 : .7;
-      const flicker = activeFactor * (.72 + Math.sin(state.time * 1.8 + spore.phase) * .28);
-      ctx.save();
-      ctx.translate(spore.x, spore.y);
-      ctx.rotate(spore.phase * spore.rotationSpeed);
-
-      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, spore.size * 4.5);
-      glow.addColorStop(0, `rgba(239,248,196,${spore.opacity * flicker * .9})`);
-      glow.addColorStop(.28, `rgba(220,239,173,${spore.opacity * flicker * .45})`);
-      glow.addColorStop(1, "rgba(220,239,173,0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, 0, spore.size * 4.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.globalAlpha = spore.opacity * flicker;
-      ctx.shadowColor = "rgba(227,245,181,.95)";
-      ctx.shadowBlur = spore.glow;
-      ctx.fillStyle = spore.direction > 0 ? "#eef3c7" : "#d8e9b2";
-      ctx.beginPath();
-      ctx.ellipse(0, 0, spore.size * 1.15, spore.size * .62, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
-  }
-
-  function drawVines() {
-    ctx.save();
-    ctx.strokeStyle = "rgba(74,112,76,.42)";
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 5; i++) {
-      const x = 20 + i * 260;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.bezierCurveTo(x - 35, 110, x + 55, 210, x - 10, 330);
-      ctx.stroke();
-      for (let y = 70; y < 300; y += 48) {
-        drawLeaf(x + Math.sin(y) * 18, y, .36, i % 2 ? -.7 : .7, "rgba(79,116,79,.72)");
-      }
-    }
-    ctx.restore();
-  }
-
-  function drawFlower(x, y, size, color) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = color;
-    for (let i = 0; i < 6; i++) {
-      ctx.rotate(Math.PI / 3);
-      ctx.beginPath();
-      ctx.ellipse(0, -size * .75, size * .38, size * .75, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = "#e8d28e";
-    ctx.beginPath();
-    ctx.arc(0, 0, size * .35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawScientificEquipment() {
-    ctx.save();
-    ctx.strokeStyle = "rgba(58,91,69,.78)";
-    ctx.fillStyle = "rgba(221,224,194,.86)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(115, 548); ctx.lineTo(115, 500); ctx.lineTo(145, 500); ctx.stroke();
-    ctx.beginPath(); ctx.arc(115, 500, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(1165, 548); ctx.lineTo(1165, 506); ctx.lineTo(1192, 506); ctx.stroke();
-    ctx.beginPath(); ctx.arc(1165, 506, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawMeasurementRail(rail) {
-    const { x, leftBound, rightBound, top, bottom } = rail;
-
-    ctx.save();
-    ctx.shadowColor = "rgba(233,222,166,.25)";
-    ctx.shadowBlur = 10;
-
-    const glass = ctx.createLinearGradient(leftBound, 0, rightBound, 0);
-    glass.addColorStop(0, "rgba(225,235,203,.04)");
-    glass.addColorStop(.5, "rgba(239,244,216,.18)");
-    glass.addColorStop(1, "rgba(190,211,192,.05)");
-    ctx.fillStyle = glass;
-    ctx.fillRect(leftBound, top - 12, rightBound - leftBound, bottom - top + 24);
-
-    ctx.strokeStyle = "rgba(211,201,150,.82)";
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(leftBound, top); ctx.lineTo(leftBound, bottom); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(rightBound, top); ctx.lineTo(rightBound, bottom); ctx.stroke();
-
-    ctx.fillStyle = "rgba(77,104,78,.88)";
-    ctx.font = "700 10px DM Sans";
-    ctx.textAlign = "center";
-    ctx.fillText(`RAIL ${rail.id} · ${rail.shaftId}`, x, top - 20);
-
-    ctx.textAlign = "right";
-    ctx.font = "600 9px DM Sans";
-    for (let meter = rail.maxElevation; meter >= rail.minElevation; meter -= rail.scaleInterval) {
-      const y = elevationToCanvasY(meter, rail);
-      const major = meter % rail.majorInterval === 0;
-      ctx.strokeStyle = major ? "rgba(228,216,160,.92)" : "rgba(228,216,160,.55)";
-      ctx.lineWidth = major ? 2 : 1;
-      ctx.beginPath(); ctx.moveTo(leftBound - (major ? 9 : 5), y); ctx.lineTo(leftBound, y); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(rightBound, y); ctx.lineTo(rightBound + (major ? 9 : 5), y); ctx.stroke();
-
-      if (major) {
-        ctx.fillStyle = "rgba(54,87,67,.9)";
-        ctx.fillText(`${meter}m`, leftBound - 13, y + 3);
-        ctx.textAlign = "left";
-        ctx.fillText(`${meter}`, rightBound + 13, y + 3);
-        ctx.textAlign = "right";
-      }
-    }
-
-    ctx.strokeStyle = "rgba(242,231,180,.66)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 7]);
-    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = "rgba(215,195,118,.92)";
-    ctx.beginPath(); ctx.arc(x, top - 12, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(48,78,61,.92)";
-    ctx.fillRect(leftBound - 9, bottom - 4, 18, 8);
-    ctx.fillRect(rightBound - 9, bottom - 4, 18, 8);
-
-    const nearestPlant = plants.reduce((nearest, plant) =>
-      Math.abs(plant.x - x) < Math.abs(nearest.x - x) ? plant : nearest,
-    plants[0]);
-    const indicatorElevation = canvasYToElevation(nearestPlant.base - nearestPlant.h, rail);
-    const indicatorY = elevationToCanvasY(indicatorElevation, rail);
-    ctx.fillStyle = "rgba(238,211,121,.95)";
-    ctx.beginPath(); ctx.moveTo(leftBound - 15, indicatorY); ctx.lineTo(leftBound - 3, indicatorY - 6); ctx.lineTo(leftBound - 3, indicatorY + 6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(54,87,67,.92)";
-    ctx.font = "700 8px DM Sans";
-    ctx.textAlign = "left";
-    ctx.fillText(`${indicatorElevation.toFixed(1)}m`, rightBound + 7, indicatorY + 3);
-    ctx.restore();
-  }
-
-  function drawShaftConnections() {
-    ctx.save();
-    ctx.strokeStyle = "rgba(225,215,158,.62)";
-    ctx.fillStyle = "rgba(225,215,158,.78)";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([9, 8]);
-
-    for (let i = 0; i < measurementRails.length - 1; i++) {
-      const left = measurementRails[i];
-      const right = measurementRails[i + 1];
-      const y = 196;
-      ctx.beginPath();
-      ctx.moveTo(left.x, y);
-      ctx.lineTo(right.x, y);
-      ctx.stroke();
-
-      [left.x, right.x].forEach(x => {
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
-
-    ctx.setLineDash([]);
-    ctx.font = "700 9px DM Sans";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(49,87,69,.92)";
-    measurementRails.forEach(rail => {
-      ctx.fillText(rail.shaftId, rail.x, 188);
-    });
-    ctx.restore();
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, BASE_W, BASE_H);
-    drawBackground();
-    drawVines();
-    drawShaftConnections();
-    measurementRails.forEach(drawMeasurementRail);
-    plants.forEach((plant, i) => {
-      drawPlant(plant, i);
-    });
-    drawFlower(340, 508, 9, "#c6b38a");
-    drawFlower(675, 520, 8, "#cf9aa1");
-    drawFlower(925, 505, 10, "#d6bd82");
-    drawFlower(64, 512, 7, "#b9a7d0");
-    drawScientificEquipment();
-    drawPlayer();
-    drawEffects();
-    drawSpores();
-    drawHUD();
-
-    if (state.mode === "finished") {
-      ctx.fillStyle = "rgba(20,48,39,.12)";
-      ctx.fillRect(0, 0, BASE_W, BASE_H);
-    }
-  }
-
-  let last = performance.now();
-  function loop(now) {
-    const dt = Math.min((now - last) / 1000, .033);
-    last = now;
-    update(dt);
-    draw();
-    requestAnimationFrame(loop);
-  }
-
-  window.addEventListener("keydown", event => {
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
-    keys.add(event.code);
-    if (event.code === "Space" && !event.repeat) lockReading();
-    ensureAudio();
-  });
-  window.addEventListener("keyup", event => keys.delete(event.code));
-  window.addEventListener("resize", resize);
-  startButton.addEventListener("click", () => { ensureAudio(); startGame(); });
-  restartButton.addEventListener("click", () => { ensureAudio(); startGame(); });
-  hudRestartButton.addEventListener("click", () => { ensureAudio(); startGame(); });
-
-  pauseButton.addEventListener("click", () => {
-    if (state.mode !== "playing") return;
-    state.mode = "paused";
-    pauseButton.classList.add("hidden");
-    resumeButton.classList.remove("hidden");
-  });
-
-  resumeButton.addEventListener("click", () => {
-    if (state.mode !== "paused") return;
-    state.mode = "playing";
-    resumeButton.classList.add("hidden");
-    pauseButton.classList.remove("hidden");
-  });
-
-  soundButton.addEventListener("click", () => {
-    ensureAudio();
-    state.soundEnabled = !state.soundEnabled;
-    if (masterGain) masterGain.gain.setTargetAtTime(state.soundEnabled ? state.volume : 0, audioContext.currentTime, 0.015);
-    soundIcon.textContent = state.soundEnabled ? "♪" : "×";
-    soundButton.setAttribute("aria-label", state.soundEnabled ? "Mute sound" : "Enable sound");
-    soundButton.title = state.soundEnabled ? "Mute sound" : "Enable sound";
-  });
-
-  volumeSlider.addEventListener("input", () => {
-    ensureAudio();
-    const newVolume = parseFloat(volumeSlider.value) / 100;
-    state.volume = newVolume;
-    if (masterGain) masterGain.gain.setTargetAtTime(state.soundEnabled ? newVolume : 0, audioContext.currentTime, 0.015);
-  });
-
-  canvas.addEventListener("pointermove", event => {
-    if (state.mode !== "playing") return;
-    const rect = canvas.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width * BASE_W;
-    const y = (event.clientY - rect.top) / rect.height * BASE_H;
-    state.player.aim = Math.max(-1.25, Math.min(-0.05, Math.atan2(y - (state.player.y - 5), x - state.player.x)));
-  });
-  canvas.addEventListener("pointerdown", event => {
-    if (state.mode !== "playing") return;
-
-    const rect = canvas.getBoundingClientRect();
-    const canvasX = (event.clientX - rect.left) / rect.width * BASE_W;
-    const canvasY = (event.clientY - rect.top) / rect.height * BASE_H;
-
-    if (!moveSelectedToRail(canvasX, canvasY)) {
-      selectNodeAt(canvasX, canvasY);
-    }
-    lockReading();
-  });
-
-  function synchronizeSporeDensity(targetDensity) {
-    const safeDensity = Math.max(54, Math.min(78, Math.round(targetDensity)));
-      while (state.spores.length < safeDensity) {
-        state.spores.push(createSpore(state.spores.length));
-      }
-    } else if (state.spores.length > safeDensity) {
-      state.spores.splice(safeDensity);
-    }
-  }
-
-  function createSpore(index = 0) {
-    const direction = Math.random() > .5 ? 1 : -1;
-    const speed = 2.2 + Math.random() * 1.8;
-    return {
-      x: 0, y: 0, vx: 0, vy: 0, life: 1,
-      phase: Math.random() * Math.PI * 2,
-      rotationSpeed: (Math.random() - .5) * 2.2,
-      drift: .45 + Math.random() * 1.35,
-      glow: 5 + Math.random() * 10,
-      size: 1.1 + Math.random() * 3.6,
-      opacity: .16 + Math.random() * .58,
-      direction: direction,
-      targetDirection: direction,
-      speed,
-      minSpeed: 2.2 + Math.random() * 1.8,
-      maxSpeed: 7 + Math.random() * 6
-    }
-  }
-
-  function initializeSpores(count = 54) {
-    state.spores = Array.from({ length: count }, (_, index) => createSpore(index));
-  }
-
-  resize();
-  initializeSpores();
-  requestAnimationFrame(loop);
-
-  function getNodeElevation(plant) {
-    const rail = measurementRails.find(candidate => candidate.id === plant.railId)
-      || measurementRails.reduce((nearest, candidate) =>
-        Math.abs(candidate.x - plant.x) < Math.abs(nearest.x - plant.x) ? candidate : nearest,
-      measurementRails[0]);
-    const canvasY = plant.base - plant.h;
-    return canvasYToElevation(canvasY, rail);
-  }
-
-  function getElevationDifference(selectedPlant, referencePlant) {
-    if (!referencePlant) return { absolute: getNodeElevation(selectedPlant), difference: 0 };
-    const selectedElevation = getNodeElevation(selectedPlant);
-    const referenceElevation = getNodeElevation(referencePlant);
-    return {
-      absolute: selectedElevation,
-      difference: selectedElevation - referenceElevation,
-      reference: referenceElevation
-    };
-  }
-
-  function ensureAudio() {
-    if (!audioContext) {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return false;
-      audioContext = new AudioContextClass();
-      masterGain = audioContext.createGain();
-      masterGain.gain.value = state.soundEnabled ? state.volume : 0;
-      masterGain.connect(audioContext.destination);
-    }
-    if (audioContext.state === "suspended") audioContext.resume();
-    return true;
- }
-
-  function playTone(frequency, duration, options = {}) {
-    if (!ensureAudio() || !state.soundEnabled) return;
-    const now = audioContext.currentTime + (options.delay || 0);
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    oscillator.type = options.type || "sine";
-    oscillator.frequency.setValueAtTime(frequency, now);
-    if (options.endFrequency) oscillator.frequency.exponentialRampToValueAtTime(options.endFrequency, now + duration);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(options.level || 0.12, now + 0.012);
-    gain.gain.exponentialRampToValueAtValueAtTime(0.0001, now + duration);
-    oscillator.connect(gain);
-    gain.connect(masterGain);
-    oscillator.start(now);
-    oscillator.stop(now + duration + 0.02);
-  }
-
-  function playNoise(duration = 0.12, level = 0.05) {
-    if (!ensureAudio() || !state.soundEnabled) return;
-    const buffer = audioContext.createBuffer(1, audioContext.sampleRate * duration, audioContext.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    const source = audioContext.createBufferSource();
-    const gain = audioContext.createGain();
-    source.buffer = buffer;
-    gain.gain.value = level;
-    source.connect(gain);
-    gain.connect(masterGain);
-    source.start();
-  }
-
-  function playSelectionSound() { playTone(620, 0.09, { level: 0.07, endFrequency: 760 }); }
-  function playMovementSound() { playTone(180, 0.22, { type: "triangle", level: 0.065, endFrequency: 310 }); }
-  function playCollisionSound() {
-    playTone(155, 0.16, { type: "square", level: 0.09, endFrequency: 72 });
-    playNoise(0.12, 0.025);
-  }
-  function playContaminationSound() {
-    playTone(240, 0.28, { type: "sawtooth", level: 0.045, endFrequency: 110 });
-    playTone(180, 0.28, { type: "sawtooth", level: 0.035, delay: 0.18, endFrequency: 90 });
-  }
-  function playMeasurementSound() {
-    [523.25, 659.25, 783.99].forEach((frequency, index) => {
-      playTone(frequency, 0.18, { level: 0.07, delay: index * 0.07 });
-    });
-  }
-  function playCompletionSound(success) {
-    const notes = success ? [261.63, 329.63, 392, 523.25] : [220, 196, 174.61];
-    notes.forEach((frequency, index) => {
-      playTone(frequency, 0.38, { level: 0.08, type: "triangle", delay: index * 0.12 });
-    });
-  }
-
-  function validateGameState(context = "update") {
-    for (const plant of plants) {
-      if (!plant || !Number.isFinite(plant.x) || !Number.isFinite(plant.h)) {
-        return { valid: false, code: "invalid-node-state", reason: `${plant && plant.id ? plant.id : "Unknown node"} has an invalid position.` };
-      }
-
-      if (plant.railId) {
-        const rail = measurementRails.find(candidate => candidate.id === plant.railId);
-        if (!rail) return { valid: false, code: "invalid-rail-state", reason: `${plant.id} references a missing rail.` };
-
-        const center = getNodeCenter(plant);
-        if (!pointInsideRail(center.x, center.y, rail)) {
-          return { valid: false, code: "shaft-boundary", reason: `${plant.id} escaped ${rail.shaftId}.` };
-        }
-      }
-    }
-
-    for (let i = 0; i < plants.length; i++) {
-      const first = plants[i];
-      const firstCenter = getNodeCenter(first);
-           for (let j = i + 1; j < plants.length; j++) {
-        const second = plants[j];
-        const secondCenter = getNodeCenter(second);
-        if (first.railId && first.railId === second.railId
-          && circlesOverlap(firstCenter.x, firstCenter.y, NODE_COLLISION_RADIUS,
-            secondCenter.x, secondCenter.y, NODE_COLLISION_RADIUS)) {
-          return { valid: false, code: "node-collision", occupant: second, reason: `${first.id} and ${second.id} occupy the same rail position.` };
-        }
-      }
-    }
-
-    return { valid: true, code: "valid", reason: `Game state valid (${context}).` };
-  }
-
   function createPuzzleRandom(seed) {
     let value = seed >>> 0;
     return () => {
@@ -1583,216 +1076,59 @@
     return copy;
   }
 
-  function elevationCanvasY(targetElevation, rail) {
-    return elevationToCanvasY(targetElevation, rail);
-  }
-
-  function validateGeneratedPuzzle(puzzle) {
-    if (!puzzle || puzzle.nodes.length !== 7) {
-      return { valid: false, reason: "Puzzle must contain seven nodes." };
-    }
-
-    const railById = new Map(measurementRails.map(rail => [rail.id, rail]));
-    const targetOccupancy = [];
-
-    for (const node of puzzle.nodes) {
-      if (!railById.has(node.targetRail)) return { valid: false, reason: `${node.id} has an invalid target rail.` };
-      if (!node.permittedRailIds.includes(node.targetRail)) {
-        return { valid: false, reason: `${node.id} cannot reach its target rail.` };
-      }
-      if (!Number.isFinite(node.targetElevation) || node.targetElevation < 6 || node.targetElevation > 24) {
-        return { valid: false, reason: `${node.id} has an out-of-range elevation target.` };
-      }
-
-      const rail = railById.get(node.targetRail);
-      const targetY = elevationCanvasY(node.targetElevation, rail);
-      const plant = plants.find(candidate => candidate.id === node.id);
-
-      for (const previous of targetOccupancy) {
-        if (previous.targetRail === node.targetRail
-          && Math.abs(previous.targetY - targetY) < NODE_VERTICAL_CLEARANCE) {
-          return { valid: false, reason: `Target positions for ${previous.id} and ${node.id} overlap.` };
-        }
-        if (previous.targetRail === node.targetRail && previous.polarity && plant
-          && previous.polarity === plant.polarity) {
-          return { valid: false, reason: `Same-charge nodes ${previous.id} and ${node.id} cannot share ${node.targetRail}.` };
-        }
-      }
-      targetOccupancy.push({ id: node.id, targetRail: node.targetRail, targetY, polarity: plant ? plant.polarity : null });
-    }
-
-    const usedRails = new Set(puzzle.nodes.map(node => node.targetRail));
-    if (usedRails.size < 4) return { valid: false, reason: "Puzzle does not use enough shafts." };
-
-    const signature = puzzle.nodes.map(node =>
-      `${node.id}:${node.startingX}:${node.targetRail}:${node.targetElevation}:${node.permittedRailIds.join("")}`
-    ).join("|");
-
-    if (state.puzzleHistory.slice(-8).includes(signature)) {
-      return { valid: false, reason: "Puzzle repeats a recent arrangement." };
-    }
-
-    return { valid: true, reason: "At least one complete target arrangement is valid.", signature };
-  }
-
   function generatePuzzle() {
-    for (let attempt = 0; attempt < 80; attempt++) {
-      const seed = (Date.now() ^ (Math.random() * 0xffffffff) ^ ((attempt + 1) * 2654435761)) >>> 0;
-      const random = createPuzzleRandom(seed);
-      const railIds = measurementRails.map(rail => rail.id);
-      const startingPositions = shuffledArray([150, 300, 510, 690, 870, 1050, 1180], random);
-
-      const targetRails = shuffledArray(railIds.concat(railIds.slice(0, 2)), random).slice(0, 7);
-      const puzzleNodes = [];
-
-      for (let i = 0; i < plants.length; i++) {
-        const original = plants[i];
-        const targetRail = targetRails[i];
-        const railIndex = railIds.indexOf(targetRail);
-        const routeStart = Math.max(0, railIndex - randomInteger(random, 0, 1));
-        const routeEnd = Math.min(railIds.length - 1, railIndex + randomInteger(random, 1, 2));
-        const permittedRailIds = railIds.slice(routeStart, routeEnd + 1);
-
-        let targetElevation;
-        for (let tries = 0; tries < 20; tries++) {
-          const candidate = randomInteger(random, 7, 24);
-          const sameRailNodes = puzzleNodes.filter(node => node.targetRail === targetRail);
-          if (sameRailNodes.every(node => Math.abs(node.targetElevation - candidate) >= 6)) {
-            targetElevation = candidate;
-            break;
-          }
-        }
-        if (!targetElevation) targetElevation = 7 + i * 3;
-
-        if (!permittedRailIds.includes(targetRail)) permittedRailIds.push(targetRail);
-
-        puzzleNodes.push({
-          id: original.id,
-          targetRail,
-          targetElevation,
-          permittedRailIds: permittedRailIds.slice().sort((a, b) => railIds.indexOf(a) - railIds.indexOf(b)),
-          startingX: startingPositions[i]
-        });
-      }
-
-      const puzzle = { seed, nodes: puzzleNodes };
-      const validation = validateGeneratedPuzzle(puzzle);
-      if (validation.valid) {
-        puzzle.signature = validation.signature;
-        return puzzle;
-      }
-    }
-
-    const railIdsFallback = ["A", "B", "C", "D", "E", "D", "E"];
-    const elevationsFallback = [8, 12, 16, 8, 20, 12, 22];
-    const fallbackNodes = plants.map((plant, i) => ({
-      id: plant.id,
-      targetRail: railIdsFallback[i],
-      targetElevation: elevationsFallback[i],
-      permittedRailIds: [railIdsFallback[i]],
-      startingX: [150, 300, 510, 690, 870, 1050, 1180][i]
-    }));
-    const fallback = { seed: 1, nodes: fallbackNodes };
-    const fallbackValidation = validateGeneratedPuzzle(fallback);
-    fallback.signature = fallbackValidation.valid
-      ? fallbackValidation.signature
-      : fallbackNodes.map(node => `${node.id}:${node.targetRail}:${node.targetElevation}:${node.permittedRailIds.join("")}`).join("|");
-    return fallback;
+    const railIds = measurementRails.map(rail => rail.id);
+    const random = createPuzzleRandom((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0);
+    const startingPositions = shuffledArray([150, 210, 300, 510, 690, 780, 870, 1050, 1120, 1180], random);
+    const targetRails = shuffledArray(railIds.concat(railIds, railIds), random).slice(0, 10);
+    const nodes = plants.map((plant, i) => {
+      const targetRail = targetRails[i];
+      const railIndex = railIds.indexOf(targetRail);
+      const routeStart = Math.max(0, railIndex - 1);
+      const routeEnd = Math.min(4, railIndex + 2);
+      const permittedRailIds = railIds.slice(routeStart, routeEnd + 1);
+      if (!permittedRailIds.includes(targetRail)) permittedRailIds.push(targetRail);
+      const targetElevation = [8, 12, 16, 20, 24, 10, 14, 18, 22, 26][i];
+      return { id: plant.id, startingX: startingPositions[i], targetRail, targetElevation, permittedRailIds };
+    });
+    const signature = nodes.map(node => `${node.id}:${node.targetRail}:${node.targetElevation}`).join("|");
+    return { seed: Date.now(), nodes, signature };
   }
 
   function createMissionObjectives(puzzle) {
-    const firstPair = puzzle.nodes.slice(0, 2).map(node => node.id);
     const targetRails = [...new Set(puzzle.nodes.map(node => node.targetRail))];
-
+    const firstPair = puzzle.nodes.slice(0, 2).map(node => node.id);
     return [
-      {
-        id: "calibration",
-        title: "Calibration Pair",
-        detail: `Secure ${firstPair.join(" + ")}`,
-        type: "count",
-        required: 2,
-        progress: 0,
-        unlocked: true,
-        completed: false,
-        pairIds: firstPair
-      },
-      {
-        id: "vertical-survey",
-        title: "Vertical Survey",
-        detail: "Secure 3 nodes at distinct target elevations",
-        type: "elevations",
-        required: 3,
-        progress: 0,
-        unlocked: false,
-        completed: false
-      },
-      {
-        id: "shaft-network",
-        title: "Multi-Shaft Network",
-        detail: `Measure across ${Math.min(4, targetRails.length)} different shafts`,
-        type: "shafts",
-        required: Math.min(4, targetRails.length),
-        progress: 0,
-        unlocked: false,
-        completed: false
-      },
-      {
-        id: "contamination",
-        title: "Contamination Recovery",
-        detail: "Survive 1 cycle, then secure 2 nodes within 18s",
-        type: "contamination",
-        required: 3,
-        progress: 0,
-        unlocked: false,
-        completed: false
-      },
-      {
-        id: "full-sweep",
-        title: "Elevation Mastery",
-        detail: "Secure all 7 nodes at their exact elevations",
-        type: "all",
-        required: plants.length,
-        progress: 0,
-        unlocked: false,
-        completed: false
-      }
+      { id: "calibration", title: "Calibration Pair", detail: `Secure ${firstPair.join(" + ")}`, type: "count", required: 2, progress: 0, unlocked: true, completed: false, pairIds: firstPair },
+      { id: "vertical-survey", title: "Vertical Survey", detail: "Secure 3 nodes at distinct elevations", type: "elevations", required: 3, progress: 0, unlocked: false, completed: false },
+      { id: "shaft-network", title: "Five-Shaft Network", detail: `Survey across ${Math.min(5, targetRails.length)} shafts`, type: "shafts", required: Math.min(5, targetRails.length), progress: 0, unlocked: false, completed: false },
+      { id: "contamination", title: "Contamination Recovery", detail: "Survive 1 cycle, then secure 2 nodes within 18s", type: "contamination", required: 3, progress: 0, unlocked: false, completed: false },
+      { id: "conservatory-master", title: "Conservatory Master", detail: "Secure all 10 nodes at exact elevations", type: "all", required: 10, progress: 0, unlocked: false, completed: false }
     ];
   }
 
   function renderMissionHud() {
     if (!missionList || !missionHudStatus) return;
-
     const completedCount = state.missions.filter(mission => mission.completed).length;
     missionHudStatus.textContent = `${completedCount}/${state.missions.length}`;
     missionList.replaceChildren();
-
     state.missions.forEach((mission, index) => {
       const item = document.createElement("li");
-      item.className = "mission-item";
-      if (mission.completed) item.classList.add("completed");
-      if (!mission.unlocked) item.classList.add("locked");
-
+      item.className = `mission-item${mission.completed ? " completed" : ""}${mission.unlocked ? "" : " locked"}`;
       const marker = document.createElement("span");
       marker.className = "mission-marker";
       marker.textContent = mission.completed ? "✓" : mission.unlocked ? String(index + 1).padStart(2, "0") : "◇";
-
       const copy = document.createElement("div");
       copy.className = "mission-copy";
-
       const title = document.createElement("strong");
       title.textContent = mission.title;
-
       const detail = document.createElement("span");
-      detail.textContent = mission.unlocked
-        ? `${mission.detail} · ${Math.min(mission.required, mission.progress)}/${mission.required}`
-        : "LOCKED — complete previous objective";
-
+      detail.textContent = mission.unlocked ? `${mission.detail} · ${Math.min(mission.required, mission.progress)}/${mission.required}` : "LOCKED — complete previous objective";
       const track = document.createElement("div");
       track.className = "mission-progress-track";
       const bar = document.createElement("span");
-      bar.style.width = `${Math.max(0, Math.min(100, (mission.progress / mission.required) * 100))}%`;
+      bar.style.width = `${Math.max(0, Math.min(100, mission.progress / mission.required * 100))}%`;
       track.appendChild(bar);
-
       copy.append(title, detail, track);
       item.append(marker, copy);
       missionList.appendChild(item);
@@ -1800,50 +1136,32 @@
   }
 
   function updateMissionProgress() {
-    if (!state.missions || state.missions.length === 0) return;
-
+    if (!state.missions?.length) return;
     for (let i = 0; i < state.missions.length; i++) {
       const mission = state.missions[i];
       if (i > 0) mission.unlocked = state.missions[i - 1].completed;
       if (!mission.unlocked) continue;
-
       if (mission.type === "count") {
-        const pair = mission.pairIds || [];
-        mission.progress = Math.min(mission.required, plants.filter(plant => pair.includes(plant.id) && plant.measured).length);
+        mission.progress = Math.min(mission.required, plants.filter(p => mission.pairIds.includes(p.id) && p.measured).length);
       } else if (mission.type === "elevations") {
-        const distinctElevations = new Set(
-          plants.filter(plant => plant.measured)
-            .map(plant => Math.round(plant.targetElevation))
-        );
-        mission.progress = Math.min(mission.required, distinctElevations.size);
+        mission.progress = Math.min(3, new Set(plants.filter(p => p.measured).map(p => Math.round(p.targetElevation))).size);
       } else if (mission.type === "shafts") {
-        mission.progress = new Set(plants.filter(plant => plant.measured).map(plant => plant.railId)).size;
-        mission.progress = Math.min(mission.required, mission.progress);
+        mission.progress = Math.min(mission.required, new Set(plants.filter(p => p.measured).map(p => p.railId)).size);
       } else if (mission.type === "contamination") {
-        const cycleProgress = state.contaminationCompletedCycles >= 1 ? 1 : 0;
-        const recoveryWindowValid = state.contaminationRecoveryDeadline > 0
-          && state.time <= state.contaminationRecoveryDeadline;
-        const postProgress = recoveryWindowValid ? Math.min(2, state.postContaminationReadings) : 0;
-        mission.progress = cycleProgress + postProgress;
+        const cycle = state.contaminationCompletedCycles >= 1 ? 1 : 0;
+        const valid = state.contaminationRecoveryDeadline > 0 && state.time <= state.contaminationRecoveryDeadline;
+        mission.progress = cycle + (valid ? Math.min(2, state.postContaminationReadings) : 0);
       } else if (mission.type === "all") {
-        mission.progress = Math.min(mission.required, state.readings);
+        mission.progress = state.readings;
       }
-
       const justCompleted = !mission.completed;
       mission.completed = mission.progress >= mission.required;
-
       if (justCompleted && mission.completed) {
         addScoreFeedback(300, `${mission.title.toUpperCase()} COMPLETE +300`, "#f2dda0");
-        state.objectiveScore += 300;
-        if (i + 1 < state.missions.length) {
-          state.missions[i + 1].unlocked = true;
-        }
       }
     }
-
     renderMissionHud();
   }
-
   const LEVELS = [
     { id: 1, name: "Outer Conservatory", duration: 105, movementLimit: 14 },
     { id: 2, name: "Spore Gallery", duration: 95, movementLimit: 12 },
