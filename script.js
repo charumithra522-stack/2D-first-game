@@ -36,6 +36,8 @@
     lastMeasurement: null,
     measurementConfirmation: null,
     measurementConfirmationTimer: 0,
+    actionFeedback: null,
+    actionFeedbackTimer: 0,
     collisionWarning: null,
     warningTimer: 0,
     contaminationActive: false,
@@ -100,6 +102,8 @@
     state.lastMeasurement = null;
     state.measurementConfirmation = null;
     state.measurementConfirmationTimer = 0;
+    state.actionFeedback = null;
+    state.actionFeedbackTimer = 0;
     state.collisionWarning = null;
     state.warningTimer = 0;
     state.contaminationActive = false;
@@ -191,6 +195,11 @@
         state.measurementConfirmation.life = Math.max(0, state.measurementConfirmationTimer / 2.2);
       }
       if (state.measurementConfirmationTimer <= 0) state.measurementConfirmation = null;
+    }
+
+    if (state.actionFeedbackTimer > 0) {
+      state.actionFeedbackTimer -= dt;
+      if (state.actionFeedbackTimer <= 0) state.actionFeedback = null;
     }
 
     state.contaminationTimer -= dt;
@@ -335,11 +344,14 @@
     const clampedY = Math.max(rail.top, Math.min(rail.bottom - 10, canvasY));
     const targetElevation = canvasYToElevation(clampedY, rail);
 
-    if (!validateRailDestination(plant, rail, clampedY)) {
+    const validation = validateRailDestination(plant, rail, clampedY);
+    if (!validation.valid) {
+      setActionFeedback(validation.reason, "error", validation.occupant ? plants.indexOf(validation.occupant) : null);
       burst(rail.x, clampedY, 10, "#cf604f");
       return true;
     }
 
+    setActionFeedback(validation.reason, "valid", state.selectedIndex);
     plant.fromX = plant.x;
     plant.fromH = plant.h;
     plant.targetX = rail.x;
@@ -359,29 +371,50 @@
     state.warningTimer = 2.8;
   }
 
+  function setActionFeedback(message, type = "info", nodeIndex = null) {
+    state.actionFeedback = { message, type, nodeIndex };
+    state.actionFeedbackTimer = 2.6;
+    setCollisionWarning(message, nodeIndex);
+  }
+
   function validateRailDestination(plant, rail, targetY) {
-    for (let index = 0; index < plants.length; index++) {
-      const occupant = plants[index];
-      if (occupant === plant) continue;
+    if (!plant || !rail || !Number.isFinite(targetY)) {
+      return { valid: false, reason: "Invalid node or rail destination.", code: "invalid" };
+    }
 
-      if (!occupant.railId) continue;
-      const occupantRail = measurementRails.find(candidate => candidate.id === occupant.railId);
+    const occupants = plants.filter(candidate => {
+      if (candidate === plant || !candidate.railId) return false;
+      return candidate.railId === rail.id;
+    });
 
-      if (!occupantRail || occupantRail.id !== rail.id) continue;
-
+    for (const occupant of occupants) {
       if (occupant.polarity === plant.polarity) {
-        setCollisionWarning(`Same-charge conflict: ${plant.id} and ${occupant.id} cannot share Rail ${rail.id}.`, index);
-        return false;
+        return {
+          valid: false,
+          code: "same-charge",
+          occupant,
+          reason: `Same charge rejected: ${plant.id} (${plant.polarity}) cannot share Rail ${rail.id} with ${occupant.id}.`
+        };
       }
 
       const occupantY = occupant.base - occupant.h;
       if (Math.abs(occupantY - targetY) < 72) {
-        setCollisionWarning(`Position overlap: opposite charges cannot occupy the same level on Rail ${rail.id}.`, index);
-        return false;
+        return {
+          valid: false,
+          code: "spatial-collision",
+          occupant,
+          reason: `Spatial collision: ${plant.id} is too close to opposite-charge node ${occupant.id} on Rail ${rail.id}.`
+        };
       }
     }
 
-    return true;
+    return {
+      valid: true,
+      code: "valid",
+      reason: occupants.length
+        ? `Valid: opposite charge accepted on Rail ${rail.id} with safe vertical spacing.`
+        : `Valid: ${plant.id} assigned to Rail ${rail.id}.`
+    };
   }
 
   function burst(x, y, count, color = "#dfc978") {
@@ -620,6 +653,23 @@
       ctx.fillStyle = "#f1dda1";
       ctx.font = "700 13px DM Sans";
       ctx.fillText(`${measurement.elevation.toFixed(1)} m  ·  ${differenceText}`, 930, 132);
+    }
+
+    if (state.actionFeedback) {
+      const feedback = state.actionFeedback;
+      const isValid = feedback.type === "valid";
+      ctx.textAlign = "center";
+      ctx.save();
+      ctx.fillStyle = isValid ? "rgba(48,105,75,.96)" : "rgba(125,68,57,.96)";
+      roundedRect(310, 92, 660, 54, 12); ctx.fill();
+      ctx.strokeStyle = isValid ? "rgba(204,232,167,.9)" : "rgba(242,164,137,.9)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(310, 92, 660, 54, 12); ctx.stroke();
+      ctx.fillStyle = isValid ? "#daf0bd" : "#ffe0cf";
+      ctx.font = "700 11px DM Sans";
+      ctx.fillText(isValid ? `✓ ${feedback.message}` : `! ${feedback.message}`, 640, 124);
+      ctx.restore();
     }
   }
 
