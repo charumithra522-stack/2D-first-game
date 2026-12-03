@@ -23,6 +23,12 @@
   const CONTAMINATION_DURATION = 6;
   const CHALLENGE_DURATION = 105;
   const CHALLENGE_WARNING_SECONDS = 20;
+  const CONTAMINATION_PATTERNS = [
+    { id: "drift", name: "Spore Drift", density: 54, speed: 1.0, duration: 5, interval: 20, direction: 1, color: "rgba(128,42,48,.035)" },
+    { id: "pulse", name: "Pressure Pulse", density: 66, speed: 1.18, duration: 6, interval: 18, direction: -1, color: "rgba(138,55,70,.055)" },
+    { id: "crosswind", name: "Crosswind Surge", density: 78, speed: 1.32, duration: 5, interval: 16, direction: 1, color: "rgba(112,69,78,.065)" },
+    { id: "downburst", name: "Vertical Downburst", density: 72, speed: 1.42, duration: 4, interval: 15, direction: -1, color: "rgba(151,66,55,.06)" }
+  ];
 
   const NODE_COLLISION_RADIUS = 34;
   const NODE_VERTICAL_CLEARANCE = 68;
@@ -51,8 +57,12 @@
     warningTimer: 0,
     contaminationActive: false,
     contaminationCycle: 0,
-    contaminationTimer: CONTAMINATION_INTERVAL,
+    contaminationTimer: CONTAMINATION_PATTERNS[0].interval,
+    contaminationWarningTimer: 5,
+    contaminationPattern: null,
     contaminationAlertPlayed: false,
+    sporeDensity: 54,
+    environmentalSpeed: 1,
     sporesActive: true,
     movementCount: 0,
     collisionErrors: 0,
@@ -135,7 +145,9 @@
     state.warningTimer = 0;
     state.contaminationActive = false;
     state.contaminationCycle = 0;
-    state.contaminationTimer = CONTAMINATION_INTERVAL;
+    state.contaminationTimer = CONTAMINATION_PATTERNS[0].interval;
+    state.contaminationWarningTimer = 5;
+    state.contaminationPattern = null;
     state.contaminationAlertPlayed = false;
     state.sporesActive = true;
     state.player = { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 };
@@ -273,26 +285,51 @@
     state.scoreFeedback = state.scoreFeedback.filter(feedback => feedback.life > 0);
 
     state.contaminationTimer -= dt;
+
+    if (!state.contaminationActive && state.contaminationTimer <= 5) {
+      state.contaminationWarningTimer = Math.max(0, state.contaminationTimer);
+    } else if (!state.contaminationActive) {
+      state.contaminationWarningTimer = 5;
+    }
+
     if (state.contaminationActive) {
       if (state.contaminationTimer <= 0) {
         state.contaminationActive = false;
         state.sporesActive = true;
         state.selectedIndex = null;
         state.contaminationCycle += 1;
+        state.contaminationPattern = null;
+        state.sporeDensity = 54;
+        state.environmentalSpeed = 1;
         state.contaminationAlertPlayed = false;
-        state.contaminationTimer = CONTAMINATION_INTERVAL;
+        synchronizeSporeDensity(54);
+
+        const nextPatternIndex = Math.min(CONTAMINATION_PATTERNS.length - 1, Math.floor(state.contaminationCycle / 2));
+        const nextPattern = CONTAMINATION_PATTERNS[nextPatternIndex];
+        state.contaminationTimer = nextPattern.interval;
+        state.contaminationWarningTimer = 5;
         burst(state.player.x, state.player.y - 20, 18, "#9fd69c");
       }
     } else if (state.contaminationTimer <= 0) {
+      const patternIndex = Math.min(CONTAMINATION_PATTERNS.length - 1, Math.floor(state.contaminationCycle / 2));
+      const pattern = CONTAMINATION_PATTERNS[patternIndex];
+      const safeDuration = Math.max(3, Math.min(pattern.duration, state.levelTime - 8));
+
       state.contaminationActive = true;
+      state.contaminationPattern = pattern;
+      state.sporeDensity = pattern.density;
+      state.environmentalSpeed = pattern.speed;
+      state.contaminationTimer = safeDuration;
+      synchronizeSporeDensity(pattern.density);
+
       if (!state.contaminationAlertPlayed) {
         state.contaminationAlertPlayed = true;
         playContaminationSound();
       }
+
       state.sporesActive = true;
-      state.contaminationTimer = CONTAMINATION_DURATION;
       state.movingIndex = null;
-      setCollisionWarning("CONTAMINATION: node adjustments locked", null);
+      setCollisionWarning(`${pattern.name}: node adjustments locked`, null);
     }
 
     plants.forEach(plant => {
@@ -330,9 +367,18 @@
         spore.speed = spore.minSpeed + Math.random() * (spore.maxSpeed - spore.minSpeed);
       }
 
-      spore.direction += (spore.targetDirection - spore.direction) * dt * .32;
-      spore.vx += (spore.direction * spore.speed - spore.vx) * dt * 1.15;
-      spore.vy += (Math.sin(spore.phase * .73) * spore.speed * .22 - spore.vy) * dt * .7;
+      const pattern = state.contaminationPattern;
+      const speedScale = state.environmentalSpeed;
+      const patternDirection = pattern ? pattern.direction : 1;
+
+      spore.direction += (spore.targetDirection * patternDirection - spore.direction) * dt * .32;
+      spore.vx += (spore.direction * spore.speed * speedScale - spore.vx) * dt * 1.15;
+
+      let verticalForce = Math.sin(spore.phase * .73) * spore.speed * .22;
+      if (pattern && pattern.id === "downburst") verticalForce -= spore.speed * .72 * speedScale;
+      if (pattern && pattern.id === "pulse") verticalForce += Math.sin(state.time * 3.4 + spore.phase) * spore.speed * .6;
+      if (pattern && pattern.id === "crosswind") verticalForce += Math.cos(spore.phase * 1.4) * spore.speed * .38;
+      spore.vy += (verticalForce - spore.vy) * dt * .7;
 
       spore.x += spore.vx * dt + Math.sin(spore.phase) * spore.drift * 2.2 * dt;
       spore.y += spore.vy * dt + Math.cos(spore.phase * .55) * spore.drift * 1.1 * dt;
@@ -691,7 +737,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
+    for (let x = 145; x < 1200; x += 190) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -928,6 +974,50 @@
   }
 
   function drawEffects() {
+    if (!state.contaminationActive && state.contaminationWarningTimer <= 5 && state.mode === "playing") {
+      const seconds = Math.max(1, Math.ceil(state.contaminationWarningTimer));
+      const nextPatternIndex = Math.min(CONTAMINATION_PATTERNS.length - 1, Math.floor(state.contaminationCycle / 2));
+      const nextPattern = CONTAMINATION_PATTERNS[nextPatternIndex];
+      const urgency = 1 - state.contaminationWarningTimer / 5;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(224,97,69,${.18 + urgency * .35})`;
+      ctx.lineWidth = 8 + urgency * 8;
+      ctx.strokeRect(8, 8, BASE_W - 16, BASE_H - 16);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(91,54,48,.94)";
+      roundedRect(460, 142, 360, 64, 12);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,184,125,${.55 + urgency * .45})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(460, 142, 360, 64, 12);
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffe2bb";
+      ctx.font = "700 12px DM Sans";
+      ctx.fillText(`WARNING · ${nextPattern.name}`, 640, 166);
+      ctx.font = "700 18px DM Sans";
+      ctx.fillText(`NODE MOVEMENT LOCKS IN ${seconds}s`, 640, 191);
+      ctx.restore();
+    }
+
+    if (state.contaminationActive && state.contaminationPattern) {
+      const remaining = Math.max(0, Math.ceil(state.contaminationTimer));
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(94,48,48,.94)";
+      roundedRect(510, 142, 260, 58, 12);
+      ctx.fill();
+      ctx.fillStyle = "#ffe5c4";
+      ctx.font = "700 12px DM Sans";
+      ctx.fillText(state.contaminationPattern.name.toUpperCase(), 640, 164);
+      ctx.font = "700 16px DM Sans";
+      ctx.fillText(`LOCKED · ${remaining}s`, 640, 188);
+      ctx.restore();
+    }
+
     if (state.blockedMovementPreview) {
       const preview = state.blockedMovementPreview;
       const alpha = Math.min(1, preview.life);
@@ -1236,6 +1326,17 @@
     lockReading();
   });
 
+  function synchronizeSporeDensity(targetDensity) {
+    const safeDensity = Math.max(54, Math.min(78, Math.round(targetDensity)));
+    if (state.spores.length < safeDensity) {
+      while (state.spores.length < safeDensity) {
+        state.spores.push(createSpore(state.spores.length));
+      }
+    } else if (state.spores.length > safeDensity) {
+      state.spores.splice(safeDensity);
+    }
+  }
+
   function createSpore(index = 0) {
     const direction = Math.random() > .5 ? 1 : -1;
     const speed = 2.5 + Math.random() * 7;
@@ -1374,7 +1475,7 @@
     for (let i = 0; i < plants.length; i++) {
       const first = plants[i];
       const firstCenter = getNodeCenter(first);
-      for (let j = i + 1; j < plants.length; j++) {
+           for (let j = i + 1; j < plants.length; j++) {
         const second = plants[j];
         const secondCenter = getNodeCenter(second);
         if (first.railId && first.railId === second.railId
