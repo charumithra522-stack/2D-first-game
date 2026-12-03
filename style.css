@@ -236,6 +236,130 @@ kbd {
   color: #557660;
 }
 
+/* Mission objective HUD */
+.mission-hud {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  z-index: 18;
+  width: 292px;
+  max-height: calc(100% - 56px);
+  overflow: hidden;
+  border: 1px solid rgba(223, 205, 156, .42);
+  border-radius: 12px;
+  background: rgba(24, 55, 45, .94);
+  color: #f4edda;
+  box-shadow: 0 14px 36px rgba(20, 48, 38, .22);
+  backdrop-filter: blur(10px);
+  transition: opacity .2s ease, transform .2s ease;
+}
+
+.mission-hud.hidden { opacity: 0; pointer-events: none; transform: translateX(-12px); }
+
+.mission-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(216,225,185,.12);
+}
+
+.mission-kicker {
+  margin: 0 0 2px;
+  color: #9fb49f;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+
+.mission-hud h3 {
+  margin: 0;
+  color: #f1d77f;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 19px;
+}
+
+.mission-hud-status {
+  min-width: 42px;
+  padding: 6px 8px;
+  border: 1px solid rgba(241,215,127,.28);
+  border-radius: 20px;
+  color: #f1d77f;
+  font-size: 10px;
+  text-align: center;
+}
+
+.mission-list {
+  margin: 0;
+  padding: 6px 10px 10px;
+  list-style: none;
+}
+
+.mission-item {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 8px;
+  min-height: 54px;
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(216,225,185,.08);
+}
+
+.mission-item:last-child { border-bottom: 0; }
+
+.mission-marker {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(216,225,185,.28);
+  border-radius: 50%;
+  color: #d7bb77;
+  font-size: 9px;
+}
+
+.mission-copy { min-width: 0; }
+
+.mission-copy strong,
+.mission-copy span { display: block; }
+
+.mission-copy strong {
+  color: #f4edda;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.mission-copy span {
+  margin-top: 3px;
+  color: #bfcdb2;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.mission-progress-track {
+  height: 3px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(216,225,185,.12);
+}
+
+.mission-progress-track span {
+  height: 100%;
+  margin: 0;
+  border-radius: 4px;
+  background: #d7bb77;
+  transition: width .28s ease;
+}
+
+.mission-item.completed .mission-marker { border-color: #aef0c3; color: #aef0c3; background: rgba(174,240,195,.08); }
+.mission-item.completed .mission-copy strong,
+.mission-item.completed .mission-copy span { color: #aef0c3; }
+.mission-item.completed .mission-progress-track span { background: #aef0c3; }
+
+.mission-item.locked { opacity: .48; }
+.mission-item.locked .mission-marker { color: rgba(216,225,185,.45); }
+
 @media (max-width: 700px), (max-height: 500px) {
   .overlay-panel { min-height: 300px; padding: 24px 30px; }
   .panel-emblem { display: none; }
@@ -244,4 +368,7 @@ kbd {
   .instructions { display: none; }
   .game-controls { top: 10px; right: 10px; }
   .hud-button { width: 30px; height: 30px; }
+  .mission-hud { top: 10px; left: 10px; width: 238px; }
+  .mission-hud-header { padding: 10px 12px 8px; }
+  .mission-item { min-height: 46px; padding: 6px 4px; }
 }

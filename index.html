@@ -47,6 +47,17 @@
         <input id="volumeSlider" type="range" min="0" max="100" value="70" aria-label="Sound volume">
       </label>
     </nav>
+
+    <aside id="missionHud" class="mission-hud hidden" aria-label="Mission objectives">
+      <div class="mission-hud-header">
+        <div>
+          <p class="mission-kicker">Containment protocol</p>
+          <h3>Mission Chain</h3>
+        </div>
+        <span id="missionHudStatus" class="mission-hud-status">0/5</span>
+      </div>
+      <ol id="missionList" class="mission-list"></ol>
+    </aside>
   </main>
   <script src="script.js"></script>
 </body>

@@ -14,6 +14,9 @@
   const soundButton = document.getElementById("soundButton");
   const soundIcon = document.getElementById("soundIcon");
   const volumeSlider = document.getElementById("volumeSlider");
+  const missionHud = document.getElementById("missionHud");
+  const missionList = document.getElementById("missionList");
+  const missionHudStatus = document.getElementById("missionHudStatus");
 
   const BASE_W = 1280;
   const BASE_H = 720;
@@ -71,6 +74,11 @@
     objectivesLocked: 0,
     contaminationAttempts: 0,
     challengeBonusAwarded: false,
+    missions: [],
+    currentMissionIndex: 0,
+    postContaminationReadings: 0,
+    contaminationRecoveryDeadline: 0,
+    contaminationCompletedCycles: 0,
     scorePulse: 0,
     scoreFeedback: [],
     soundEnabled: true,
@@ -168,6 +176,11 @@
     state.placementEffects = [];
     state.movementTrails = [];
     state.blockedMovementPreview = null;
+    state.postContaminationReadings = 0;
+    state.contaminationRecoveryDeadline = 0;
+    state.contaminationCompletedCycles = 0;
+    state.currentMissionIndex = 0;
+    state.missions = createMissionObjectives(puzzle);
     plants.forEach((p, index) => {
       const generated = puzzle.nodes[index];
       p.measured = false;
@@ -189,6 +202,8 @@
     gameControls.classList.remove("hidden");
     pauseButton.classList.remove("hidden");
     resumeButton.classList.add("hidden");
+    missionHud.classList.remove("hidden");
+    renderMissionHud();
     initializeSpores();
   }
 
@@ -225,6 +240,7 @@
     }
     resultPanel.classList.remove("hidden");
     gameControls.classList.add("hidden");
+    missionHud.classList.add("hidden");
   }
 
   function update(dt) {
@@ -315,6 +331,9 @@
         state.sporesActive = true;
         state.selectedIndex = null;
         state.contaminationCycle += 1;
+        state.contaminationCompletedCycles = state.contaminationCycle;
+        state.contaminationRecoveryDeadline = state.time + 18;
+        updateMissionProgress();
         state.contaminationPattern = null;
         state.sporeDensity = 54;
         state.environmentalSpeed = 1;
@@ -464,6 +483,8 @@
         referenceElevation: reference ? measurement.reference : null
       };
       state.referenceIndex = plants.indexOf(plant);
+      if (state.contaminationCompletedCycles > 0) state.postContaminationReadings++;
+      updateMissionProgress();
 
       const accuracy = Math.max(0, 1 - distance / 155);
       const measurementPoints = 70 + Math.round(accuracy * 30);
@@ -754,7 +775,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145; x < 1200; x += 190) {
+    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -929,21 +950,6 @@
 
     ctx.fillStyle = "#d8e1b9";
     ctx.textAlign = "center";
-    if (state.selectedIndex !== null) {
-      const selected = plants[state.selectedIndex];
-      const route = selected.permittedRailIds.join("–");
-      const selectedRail = measurementRails.find(rail => rail.id === selected.railId)
-        || measurementRails.reduce((nearest, candidate) =>
-          Math.abs(candidate.x - selected.x) < Math.abs(nearest.x - selected.x) ? candidate : nearest,
-        measurementRails[0]);
-      const selectedElevation = canvasYToElevation(selected.base - selected.h, selectedRail);
-      ctx.fillText(`SELECTED ${selected.id}  ·  ROUTE ${route}  ·  RAIL ${selectedRail.id}  ·  ${selectedElevation.toFixed(1)} m`, 640, 661);
-    } else {
-      ctx.fillText("SELECT A BOTANICAL NODE", 640, 661);
-    }
-
-    ctx.fillStyle = "#e9dfba";
-    ctx.textAlign = "right";
     ctx.fillText(`STATUS ${state.contaminationActive ? "CONTAMINATION" : state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
 
     state.scoreFeedback.forEach((feedback, index) => {
@@ -988,6 +994,43 @@
       ctx.fillText(isValid ? `✓ ${feedback.message}` : `! ${feedback.message}`, 640, 124);
       ctx.restore();
     }
+
+    // Dedicated staged-mission HUD
+    ctx.save();
+    ctx.fillStyle = "rgba(24, 55, 45, .94)";
+    roundedRect(35, 92, 310, 188, 12); ctx.fill();
+    ctx.strokeStyle = "rgba(218,199,143,.42)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f1d77f";
+    ctx.font = "700 12px DM Sans";
+    ctx.fillText("MISSION CHAIN", 55, 116);
+
+    state.missions.forEach((mission, index) => {
+      const y = 139 + index * 34;
+      const completed = mission.completed;
+      const locked = !mission.unlocked;
+
+      ctx.fillStyle = completed ? "#aef0c3" : locked ? "rgba(216,225,185,.38)" : "#d8e1b9";
+      ctx.font = "700 10px DM Sans";
+      ctx.fillText(completed ? "✓" : locked ? "◇" : String(index + 1).padStart(2, "0"), 55, y);
+
+      ctx.fillStyle = completed ? "#aef0c3" : locked ? "rgba(216,225,185,.48)" : "#f4edda";
+      ctx.font = "600 10px DM Sans";
+      ctx.fillText(mission.title, 78, y);
+
+      ctx.fillStyle = locked ? "rgba(216,225,185,.38)" : "#bfcdb2";
+      ctx.font = "500 9px DM Sans";
+      ctx.fillText(locked ? "LOCKED — complete previous objective" : `${mission.detail}  ·  ${mission.progress}/${mission.required}`, 78, y + 13);
+
+      ctx.fillStyle = "rgba(216,225,185,.16)";
+      roundedRect(78, y + 17, 245, 3, 2); ctx.fill();
+      ctx.fillStyle = completed ? "#aef0c3" : "#d7bb77";
+      roundedRect(78, y + 17, 245 * Math.max(0, Math.min(1, mission.progress / mission.required)), 3, 2); ctx.fill();
+    });
+    ctx.restore();
   }
 
   function drawEffects() {
@@ -1372,10 +1415,6 @@
       phase: Math.random() * Math.PI * 2,
       drift: .45 + Math.random() * 1.35,
       glow: 5 + Math.random() * 10,
-      turnTimer: .5 + Math.random() * 2.5,
-      rotationSpeed: -0.8 + Math.random() * 1.6,
-      index
-    };
   }
 
   function initializeSpores(count = 54) {
@@ -1417,7 +1456,7 @@
     }
     if (audioContext.state === "suspended") audioContext.resume();
     return true;
-  }
+ }
 
   function playTone(frequency, duration, options = {}) {
     if (!ensureAudio() || !state.soundEnabled) return;
@@ -1643,4 +1682,149 @@
       : fallbackNodes.map(node => `${node.id}:${node.targetRail}:${node.targetElevation}:${node.permittedRailIds.join("")}`).join("|");
     return fallback;
   }
+
+  function createMissionObjectives(puzzle) {
+    const firstPair = puzzle.nodes.slice(0, 2).map(node => node.id);
+    const targetRails = [...new Set(puzzle.nodes.map(node => node.targetRail))];
+
+    return [
+      {
+        id: "calibration",
+        title: "Calibration Pair",
+        detail: `Secure ${firstPair.join(" + ")}`,
+        type: "count",
+        required: 2,
+        progress: 0,
+        unlocked: true,
+        completed: false,
+        pairIds: firstPair
+      },
+      {
+        id: "vertical-survey",
+        title: "Vertical Survey",
+        detail: "Secure 3 nodes at distinct target elevations",
+        type: "elevations",
+        required: 3,
+        progress: 0,
+        unlocked: false,
+        completed: false
+      },
+      {
+        id: "shaft-network",
+        title: "Multi-Shaft Network",
+        detail: `Measure across ${Math.min(4, targetRails.length)} different shafts`,
+        type: "shafts",
+        required: Math.min(4, targetRails.length),
+        progress: 0,
+        unlocked: false,
+        completed: false
+      },
+      {
+        id: "contamination",
+        title: "Contamination Recovery",
+        detail: "Survive 1 cycle, then secure 2 nodes within 18s",
+        type: "contamination",
+        required: 3,
+        progress: 0,
+        unlocked: false,
+        completed: false
+      },
+      {
+        id: "full-sweep",
+        title: "Elevation Mastery",
+        detail: "Secure all 7 nodes at their exact elevations",
+        type: "all",
+        required: plants.length,
+        progress: 0,
+        unlocked: false,
+        completed: false
+      }
+    ];
+  }
+
+  function renderMissionHud() {
+    if (!missionList || !missionHudStatus) return;
+
+    const completedCount = state.missions.filter(mission => mission.completed).length;
+    missionHudStatus.textContent = `${completedCount}/${state.missions.length}`;
+    missionList.replaceChildren();
+
+    state.missions.forEach((mission, index) => {
+      const item = document.createElement("li");
+      item.className = "mission-item";
+      if (mission.completed) item.classList.add("completed");
+      if (!mission.unlocked) item.classList.add("locked");
+
+      const marker = document.createElement("span");
+      marker.className = "mission-marker";
+      marker.textContent = mission.completed ? "✓" : mission.unlocked ? String(index + 1).padStart(2, "0") : "◇";
+
+      const copy = document.createElement("div");
+      copy.className = "mission-copy";
+
+      const title = document.createElement("strong");
+      title.textContent = mission.title;
+
+      const detail = document.createElement("span");
+      detail.textContent = mission.unlocked
+        ? `${mission.detail} · ${Math.min(mission.required, mission.progress)}/${mission.required}`
+        : "LOCKED — complete previous objective";
+
+      const track = document.createElement("div");
+      track.className = "mission-progress-track";
+      const bar = document.createElement("span");
+      bar.style.width = `${Math.max(0, Math.min(100, (mission.progress / mission.required) * 100))}%`;
+      track.appendChild(bar);
+
+      copy.append(title, detail, track);
+      item.append(marker, copy);
+      missionList.appendChild(item);
+    });
+  }
+
+  function updateMissionProgress() {
+    if (!state.missions || state.missions.length === 0) return;
+
+    for (let i = 0; i < state.missions.length; i++) {
+      const mission = state.missions[i];
+      if (i > 0) mission.unlocked = state.missions[i - 1].completed;
+      if (!mission.unlocked) continue;
+
+      if (mission.type === "count") {
+        const pair = mission.pairIds || [];
+        mission.progress = Math.min(mission.required, plants.filter(plant => pair.includes(plant.id) && plant.measured).length);
+      } else if (mission.type === "elevations") {
+        const distinctElevations = new Set(
+          plants.filter(plant => plant.measured)
+            .map(plant => Math.round(plant.targetElevation))
+        );
+        mission.progress = Math.min(mission.required, distinctElevations.size);
+      } else if (mission.type === "shafts") {
+        mission.progress = new Set(plants.filter(plant => plant.measured).map(plant => plant.railId)).size;
+        mission.progress = Math.min(mission.required, mission.progress);
+      } else if (mission.type === "contamination") {
+        const cycleProgress = state.contaminationCompletedCycles >= 1 ? 1 : 0;
+        const recoveryWindowValid = state.contaminationRecoveryDeadline > 0
+          && state.time <= state.contaminationRecoveryDeadline;
+        const postProgress = recoveryWindowValid ? Math.min(2, state.postContaminationReadings) : 0;
+        mission.progress = cycleProgress + postProgress;
+      } else if (mission.type === "all") {
+        mission.progress = Math.min(mission.required, state.readings);
+      }
+
+      const justCompleted = !mission.completed;
+      mission.completed = mission.progress >= mission.required;
+
+      if (justCompleted && mission.completed) {
+        addScoreFeedback(300, `${mission.title.toUpperCase()} COMPLETE +300`, "#f2dda0");
+        state.objectiveScore += 300;
+        if (i + 1 < state.missions.length) {
+          state.missions[i + 1].unlocked = true;
+        }
+      }
+    }
+
+    renderMissionHud();
+  }
+}
 })();
