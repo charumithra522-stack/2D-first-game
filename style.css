@@ -192,6 +192,20 @@ kbd {
 }
 .hud-button:hover { background: rgba(244,237,218,.21); transform: translateY(-1px); }
 .hud-button.hidden { display: none; }
+.volume-control {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  color: #eee4c2;
+  font-size: 12px;
+}
+.volume-control input {
+  width: 62px;
+  accent-color: #d7bb77;
+  cursor: pointer;
+}
 
 @media (max-width: 700px), (max-height: 500px) {
   .overlay-panel { min-height: 300px; padding: 24px 30px; }

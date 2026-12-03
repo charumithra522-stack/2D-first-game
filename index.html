@@ -37,6 +37,10 @@
       <button id="resumeButton" class="hud-button hidden" type="button" title="Resume game" aria-label="Resume game"><span aria-hidden="true">▶</span></button>
       <button id="hudRestartButton" class="hud-button" type="button" title="Restart survey" aria-label="Restart survey"><span aria-hidden="true">↻</span></button>
       <button id="soundButton" class="hud-button" type="button" title="Mute sound" aria-label="Mute sound"><span id="soundIcon" aria-hidden="true">♪</span></button>
+      <label class="volume-control" title="Volume" aria-label="Volume">
+        <span aria-hidden="true">◖</span>
+        <input id="volumeSlider" type="range" min="0" max="100" value="70" aria-label="Sound volume">
+      </label>
     </nav>
   </main>
   <script src="script.js"></script>

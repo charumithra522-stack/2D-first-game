@@ -13,6 +13,7 @@
   const hudRestartButton = document.getElementById("hudRestartButton");
   const soundButton = document.getElementById("soundButton");
   const soundIcon = document.getElementById("soundIcon");
+  const volumeSlider = document.getElementById("volumeSlider");
 
   const BASE_W = 1280;
   const BASE_H = 720;
@@ -22,6 +23,9 @@
   const CONTAMINATION_DURATION = 8;
   const CHALLENGE_DURATION = 75;
   const CHALLENGE_WARNING_SECONDS = 15;
+
+  let audioContext = null;
+  let masterGain = null;
 
   const state = {
     mode: "menu",
@@ -43,6 +47,7 @@
     contaminationActive: false,
     contaminationCycle: 0,
     contaminationTimer: CONTAMINATION_INTERVAL,
+    contaminationAlertPlayed: false,
     sporesActive: true,
     movementCount: 0,
     collisionErrors: 0,
@@ -51,6 +56,7 @@
     scorePulse: 0,
     scoreFeedback: [],
     soundEnabled: true,
+    volume: 0.7,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
     spores: [],
@@ -116,6 +122,7 @@
     state.contaminationActive = false;
     state.contaminationCycle = 0;
     state.contaminationTimer = CONTAMINATION_INTERVAL;
+    state.contaminationAlertPlayed = false;
     state.sporesActive = true;
     state.player = { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 };
     state.particles = [];
@@ -147,6 +154,7 @@
     if (state.mode === "finished") return;
     state.mode = "finished";
     const complete = plants.every(p => p.measured);
+    playCompletionSound(complete);
 
     if (complete && state.collisionErrors === 0 && !state.challengeBonusAwarded) {
       state.challengeBonusAwarded = true;
@@ -244,11 +252,16 @@
         state.sporesActive = true;
         state.selectedIndex = null;
         state.contaminationCycle += 1;
+        state.contaminationAlertPlayed = false;
         state.contaminationTimer = CONTAMINATION_INTERVAL;
         burst(state.player.x, state.player.y - 20, 18, "#9fd69c");
       }
     } else if (state.contaminationTimer <= 0) {
       state.contaminationActive = true;
+      if (!state.contaminationAlertPlayed) {
+        state.contaminationAlertPlayed = true;
+        playContaminationSound();
+      }
       state.sporesActive = true;
       state.contaminationTimer = CONTAMINATION_DURATION;
       state.movingIndex = null;
@@ -342,6 +355,7 @@
       const accuracy = Math.max(0, 1 - distance / 155);
       const measurementPoints = 70 + Math.round(accuracy * 30);
       const efficiencyBonus = state.movementCount <= plants.length ? 15 : 0;
+      playMeasurementSound();
       addScoreFeedback(measurementPoints + efficiencyBonus, `ACCURATE READING +${measurementPoints + efficiencyBonus}`, "#f2dda0");
 
       state.measurementConfirmation = { x: targetX, y: targetY, life: 1 };
@@ -366,6 +380,7 @@
     state.selectedIndex = hitIndex;
     if (hitIndex !== null) {
       state.targetIndex = hitIndex;
+      playSelectionSound();
       burst(plants[hitIndex].x, plants[hitIndex].base - plants[hitIndex].h, 8, "#f2d98b");
     }
   }
@@ -375,6 +390,7 @@
 
     if (state.contaminationActive) {
       state.failedObjectives += 1;
+      playCollisionSound();
       addScoreFeedback(-10, "LOCKED ATTEMPT -10");
       setCollisionWarning("Contamination active — node arrangements locked", state.selectedIndex);
       burst(canvasX, canvasY, 10, "#b7d66f");
@@ -402,6 +418,7 @@
     }
 
     const movementEfficiency = state.movementCount === 0 ? 25 : 20;
+    playMovementSound();
     addScoreFeedback(movementEfficiency, `NODE ARRANGED +${movementEfficiency}`, "#d8efad");
     setActionFeedback(validation.reason, "valid", state.selectedIndex);
     plant.fromX = plant.x;
@@ -1012,12 +1029,13 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
     keys.add(event.code);
     if (event.code === "Space" && !event.repeat) lockReading();
+    ensureAudio();
   });
   window.addEventListener("keyup", event => keys.delete(event.code));
   window.addEventListener("resize", resize);
-  startButton.addEventListener("click", startGame);
-  restartButton.addEventListener("click", startGame);
-  hudRestartButton.addEventListener("click", startGame);
+  startButton.addEventListener("click", () => { ensureAudio(); startGame(); });
+  restartButton.addEventListener("click", () => { ensureAudio(); startGame(); });
+  hudRestartButton.addEventListener("click", () => { ensureAudio(); startGame(); });
 
   pauseButton.addEventListener("click", () => {
     if (state.mode !== "playing") return;
@@ -1034,10 +1052,19 @@
   });
 
   soundButton.addEventListener("click", () => {
+    ensureAudio();
     state.soundEnabled = !state.soundEnabled;
+    if (masterGain) masterGain.gain.setTargetAtTime(state.soundEnabled ? state.volume : 0, audioContext.currentTime, 0.015);
     soundIcon.textContent = state.soundEnabled ? "♪" : "×";
     soundButton.setAttribute("aria-label", state.soundEnabled ? "Mute sound" : "Enable sound");
     soundButton.title = state.soundEnabled ? "Mute sound" : "Enable sound";
+  });
+
+  volumeSlider.addEventListener("input", () => {
+    ensureAudio();
+    const newVolume = parseFloat(volumeSlider.value) / 100;
+    state.volume = newVolume;
+    if (masterGain) masterGain.gain.setTargetAtTime(state.soundEnabled ? newVolume : 0, audioContext.currentTime, 0.015);
   });
 
   canvas.addEventListener("pointermove", event => {
@@ -1110,5 +1137,71 @@
       difference: selectedElevation - referenceElevation,
       reference: referenceElevation
     };
+  }
+
+  function ensureAudio() {
+    if (!audioContext) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return false;
+      audioContext = new AudioContextClass();
+      masterGain = audioContext.createGain();
+      masterGain.gain.value = state.soundEnabled ? state.volume : 0;
+      masterGain.connect(audioContext.destination);
+    }
+    if (audioContext.state === "suspended") audioContext.resume();
+    return true;
+  }
+
+  function playTone(frequency, duration, options = {}) {
+    if (!ensureAudio() || !state.soundEnabled) return;
+    const now = audioContext.currentTime + (options.delay || 0);
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = options.type || "sine";
+    oscillator.frequency.setValueAtTime(frequency, now);
+    if (options.endFrequency) oscillator.frequency.exponentialRampToValueAtTime(options.endFrequency, now + duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(options.level || 0.12, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(masterGain);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.02);
+  }
+
+  function playNoise(duration = 0.12, level = 0.05) {
+    if (!ensureAudio() || !state.soundEnabled) return;
+    const buffer = audioContext.createBuffer(1, audioContext.sampleRate * duration, audioContext.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const source = audioContext.createBufferSource();
+    const gain = audioContext.createGain();
+    source.buffer = buffer;
+    gain.gain.value = level;
+    source.connect(gain);
+    gain.connect(masterGain);
+    source.start();
+  }
+
+  function playSelectionSound() { playTone(620, 0.09, { level: 0.07, endFrequency: 760 }); }
+  function playMovementSound() { playTone(180, 0.22, { type: "triangle", level: 0.065, endFrequency: 310 }); }
+  function playCollisionSound() {
+    playTone(155, 0.16, { type: "square", level: 0.09, endFrequency: 72 });
+    playNoise(0.12, 0.025);
+  }
+  function playContaminationSound() {
+    playTone(240, 0.28, { type: "sawtooth", level: 0.045, endFrequency: 110 });
+    playTone(180, 0.28, { type: "sawtooth", level: 0.035, delay: 0.18, endFrequency: 90 });
+  }
+  function playMeasurementSound() {
+    [523.25, 659.25, 783.99].forEach((frequency, index) => {
+      playTone(frequency, 0.18, { level: 0.07, delay: index * 0.07 });
+    });
+  }
+  function playCompletionSound(success) {
+    const notes = success ? [261.63, 329.63, 392, 523.25] : [220, 196, 174.61];
+    notes.forEach((frequency, index) => {
+      playTone(frequency, 0.38, { level: 0.08, type: "triangle", delay: index * 0.12 });
+    });
   }
 })();
