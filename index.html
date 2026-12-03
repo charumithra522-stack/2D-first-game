@@ -5,74 +5,361 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#18372d">
   <title>Botanical Hypsometer Network</title>
-  <link rel="stylesheet" href="style.css">
+  <style>
+    :root { --ink:#17352d; --cream:#f4edda; --gold:#d7bb77; --green:#315c49; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#10231d; }
+    body { display:grid; place-items:center; font-family:Georgia,"Times New Roman",serif; color:var(--ink); }
+    button,input { font:inherit; }
+    .game-shell { position:relative; width:100vw; height:100vh; max-width:177.777vh; max-height:56.25vw; overflow:hidden; background:#d7dfca; box-shadow:0 24px 80px rgba(0,0,0,.38); }
+    canvas { display:block; width:100%; height:100%; }
+    .overlay { position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(13,38,30,.42); backdrop-filter:blur(8px); transition:.25s opacity,.25s transform; }
+    .overlay.hidden { opacity:0; pointer-events:none; transform:scale(.98); }
+    .panel { width:min(760px,92vw); max-height:92vh; overflow:auto; border:1px solid rgba(223,205,156,.8); border-radius:8px; background:rgba(244,237,218,.96); box-shadow:0 18px 60px rgba(13,39,31,.32),inset 0 0 0 8px rgba(255,255,255,.15); text-align:center; padding:28px 36px; }
+    .small-panel { width:min(470px,92vw); }
+    .eyebrow { margin:0 0 8px; color:#71836b; font-size:11px; font-weight:700; letter-spacing:.24em; text-transform:uppercase; }
+    h1,h2 { margin:0; line-height:.9; font-weight:700; }
+    h1 { font-size:clamp(44px,7vh,72px); }
+    h1 span,h2 { color:#557660; }
+    h1 span { font-size:.58em; }
+    h2 { font-size:clamp(38px,6vh,58px); }
+    .intro { max-width:600px; margin:16px auto; color:#607268; font-size:14px; line-height:1.55; }
+    .level-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; }
+    .level-card { min-height:100px; border:1px solid #b7bea3; border-radius:5px; background:rgba(255,255,255,.42); color:var(--ink); cursor:pointer; padding:12px 8px; transition:.15s transform,.15s background; }
+    .level-card:hover:not(:disabled) { transform:translateY(-3px); background:#fffaf0; }
+    .level-card.active { border:2px solid #a58a46; background:#fbf3d9; box-shadow:0 8px 18px rgba(91,76,38,.12); }
+    .level-card:disabled { opacity:.42; cursor:not-allowed; }
+    .level-card strong,.level-card span,.level-card small { display:block; }
+    .level-card strong { margin:6px 0 4px; font-size:15px; }
+    .level-card span { color:#9a8145; font-size:11px; letter-spacing:.12em; }
+    .level-card small { color:#71836b; }
+    .buttons { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    .primary-button { min-width:150px; min-height:44px; border:0; border-radius:4px; background:var(--green); color:#f8f1dc; font-family:Arial,sans-serif; font-size:12px; font-weight:700; letter-spacing:.08em; cursor:pointer; box-shadow:0 8px 20px rgba(49,92,73,.2); }
+    .primary-button:hover { background:#254d3e; }
+    .secondary-button { background:transparent; border:1px solid #91a28e; color:#3d614f; }
+    .instructions-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; text-align:left; }
+    .instruction { min-height:90px; border:1px solid #c4c8b1; border-radius:5px; padding:12px; background:rgba(255,255,255,.38); font-family:Arial,sans-serif; }
+    .instruction b { display:block; color:#557660; font-size:10px; letter-spacing:.15em; margin-bottom:7px; }
+    .instruction span { font-size:12px; line-height:1.5; }
+    .progress-row { display:flex; justify-content:space-between; align-items:center; border-top:1px solid #ccd0b9; border-bottom:1px solid #ccd0b9; margin-top:12px; padding:8px 4px; color:#71836b; font-size:11px; }
+    .achievements { display:grid; grid-template-columns:repeat(5,1fr); gap:7px; margin-top:12px; }
+    .achievement { min-height:66px; border:1px solid #c8cbb5; border-radius:5px; padding:7px 5px; font-family:Arial,sans-serif; opacity:.38; }
+    .achievement.unlocked { opacity:1; background:#edf2d7; border-color:#91a66d; }
+    .achievement strong { display:block; font-size:10px; }
+    .achievement span { display:block; font-size:18px; color:#9a8145; }
+    .hud-controls { position:absolute; z-index:25; top:18px; right:18px; display:flex; gap:6px; padding:5px; border:1px solid rgba(240,229,190,.35); border-radius:24px; background:rgba(28,60,48,.86); }
+    .hud-controls.hidden { display:none; }
+    .icon-button { width:38px; height:38px; border:1px solid rgba(240,229,190,.28); border-radius:50%; background:rgba(244,237,218,.09); color:#eee4c2; cursor:pointer; }
+    .hud-controls input { width:68px; accent-color:#d7bb77; }
+    .mission-hud { position:absolute; z-index:22; left:18px; top:18px; width:250px; border:1px solid rgba(223,205,156,.42); border-radius:8px; background:rgba(24,55,45,.94); color:#f4edda; padding:10px; box-shadow:0 12px 30px rgba(20,48,38,.22); }
+    .mission-hud.hidden { display:none; }
+    .mission-hud h3 { margin:0 0 7px; color:#f1d77f; font-size:17px; }
+    .mission-row { display:grid; grid-template-columns:28px 1fr; gap:7px; align-items:center; min-height:45px; border-top:1px solid rgba(216,225,185,.09); }
+    .mission-row.done { color:#aef0c3; }
+    .mission-row.locked { opacity:.45; }
+    .mission-marker { width:24px; height:24px; display:grid; place-items:center; border:1px solid rgba(216,225,185,.28); border-radius:50%; font:700 9px Arial,sans-serif; }
+    .mission-copy strong { display:block; font:700 10px Arial,sans-serif; }
+    .mission-copy small { display:block; margin-top:3px; color:#bfcdb2; font:9px Arial,sans-serif; }
+    .mission-track { height:3px; margin-top:5px; border-radius:3px; background:rgba(216,225,185,.14); overflow:hidden; }
+    .mission-track i { display:block; height:100%; background:#d7bb77; }
+    .toast { position:absolute; z-index:60; right:20px; top:78px; min-width:220px; border:1px solid #d8c68d; border-radius:7px; background:#244838; color:#f7efcf; padding:10px 14px; box-shadow:0 12px 30px rgba(0,0,0,.2); transform:translateX(130%); transition:.35s transform; }
+    .toast.show { transform:translateX(0); }
+    .toast strong { display:block; font-size:12px; }
+    .toast small { color:#c2d2b6; }
+    .result-score { margin:20px 0 8px; }
+    .result-score strong { display:block; font-size:64px; line-height:.8; }
+    .result-score span { display:block; margin-top:10px; color:#71836b; font:700 10px Arial,sans-serif; letter-spacing:.18em; text-transform:uppercase; }
+    @media (max-width:700px),(max-height:500px) { .panel { padding:18px 20px; } h1 { font-size:42px; } .intro { margin:10px auto; } .level-grid { margin:10px 0; } .level-card { min-height:76px; } .achievements { display:none; } .mission-hud { left:8px; top:8px; width:210px; } .hud-controls { top:8px; right:8px; } .instructions-grid { display:none; } }
+  </style>
 </head>
 <body>
-  <main class="game-shell" aria-label="Botanical Hypsometer Network game">
-    <canvas id="gameCanvas" width="1280" height="720" aria-label="Botanical conservatory game canvas"></canvas>
+  <main class="game-shell" aria-label="Botanical Hypsometer Network">
+    <canvas id="gameCanvas" width="1280" height="720" aria-label="Conservatory game canvas"></canvas>
 
-    <section id="startPanel" class="overlay-panel">
-      <div class="panel-emblem">◉</div>
-      <p class="eyebrow">Level III · Final Trial</p>
-      <h1>Conservatory<br><span>Master</span></h1>
-      <p class="intro">Complete the ten-node master survey across five vertical shafts. Respect rail routes and charge restrictions, survive timed spore contamination, and lock every elevation before the final timer expires.</p>
-      <div class="instructions mission-instructions">
-        <span><b>01</b> Arrange node pairs</span>
-        <span><b>02</b> Meet exact elevations</span>
-        <span><b>03</b> Lock all readings</span>
-      </div>
-      <div class="level-instructions">
-        <span><kbd>A</kbd><kbd>D</kbd> Move</span>
-        <span>Click node, then rail height</span>
-        <span><kbd>SPACE</kbd> Lock reading</span>
-      </div>
-      <section id="progressionPanel" class="progression-panel" aria-label="Level progression">
-        <div class="progression-header">
-          <span>Field progression</span>
-          <strong id="totalScoreDisplay">0 pts</strong>
+    <section id="mainMenu" class="overlay">
+      <div class="panel">
+        <p class="eyebrow">Botanical Hypsometer Network</p>
+        <h1>Spore<br><span>Control</span></h1>
+        <p class="intro">Restore the conservatory by assigning each charged specimen to a permitted rail, matching its exact elevation, and locking the reading before contamination destroys the window.</p>
+        <div class="level-grid" id="levelGrid"></div>
+        <div class="progress-row"><span>Field progression</span><strong id="totalScore">0 pts</strong></div>
+        <div class="achievements" id="achievementList"></div>
+        <div class="buttons">
+          <button id="instructionsButton" class="primary-button secondary-button" type="button">How to Play</button>
+          <button id="startButton" class="primary-button" type="button">Enter Conservatory</button>
         </div>
-        <div id="levelSelect" class="level-select" aria-label="Choose a level"></div>
-        <div class="achievement-heading"><span>Achievements</span><strong id="achievementCount">0/5</strong></div>
-        <div id="achievementList" class="achievement-list"></div>
-      </section>
-      <button id="startButton" class="primary-button">Enter Containment</button>
+      </div>
     </section>
 
-    <aside id="achievementToast" class="achievement-toast hidden" aria-live="polite">
-      <span class="achievement-toast-icon">◆</span>
-      <div><small>Achievement unlocked</small><strong id="achievementToastTitle"></strong></div>
-    </aside>
-
-    <section id="resultPanel" class="overlay-panel hidden">
-      <p class="eyebrow">Field Session Complete</p>
-      <h2 id="resultTitle">Network Restored</h2>
-      <div class="result-score"><strong id="finalScore">0</strong><span>survey points</span></div>
-      <p id="resultText"></p>
-      <button id="restartButton" class="primary-button">Survey Again</button>
+    <section id="instructionsPanel" class="overlay hidden">
+      <div class="panel small-panel">
+        <p class="eyebrow">Field Manual</p>
+        <h2>Survey Protocol</h2>
+        <div class="instructions-grid">
+          <div class="instruction"><b>01 · MOVE</b><span>Use <b>A/D</b> or <b>arrow keys</b>. Select a glowing node, then click a vertical shaft position.</span></div>
+          <div class="instruction"><b>02 · MEASURE</b><span>Match the target rail and elevation. Same-charge nodes and overlapping nodes cannot share a shaft.</span></div>
+          <div class="instruction"><b>03 · LOCK</b><span>Press <b>Space</b> near the target node to record it. During contamination, movement is locked.</span></div>
+        </div>
+        <div class="buttons"><button id="instructionsBack" class="primary-button" type="button">Return</button></div>
+      </div>
     </section>
 
-    <nav id="gameControls" class="game-controls hidden" aria-label="Game controls">
-      <button id="pauseButton" class="hud-button" type="button" title="Pause game" aria-label="Pause game"><span aria-hidden="true">Ⅱ</span></button>
-      <button id="resumeButton" class="hud-button hidden" type="button" title="Resume game" aria-label="Resume game"><span aria-hidden="true">▶</span></button>
-      <button id="hudRestartButton" class="hud-button" type="button" title="Restart survey" aria-label="Restart survey"><span aria-hidden="true">↻</span></button>
-      <button id="soundButton" class="hud-button" type="button" title="Mute sound" aria-label="Mute sound"><span id="soundIcon" aria-hidden="true">♪</span></button>
-      <label class="volume-control" title="Volume" aria-label="Volume">
-        <span aria-hidden="true">◖</span>
-        <input id="volumeSlider" type="range" min="0" max="100" value="70" aria-label="Sound volume">
-      </label>
+    <section id="pausePanel" class="overlay hidden">
+      <div class="panel small-panel">
+        <p class="eyebrow">Survey Suspended</p>
+        <h2>Paused</h2>
+        <div class="buttons">
+          <button id="resumeButton" class="primary-button" type="button">Resume</button>
+          <button id="pauseRestartButton" class="primary-button secondary-button" type="button">Restart Level</button>
+          <button id="pauseMenuButton" class="primary-button secondary-button" type="button">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultPanel" class="overlay hidden">
+      <div class="panel small-panel">
+        <p id="resultEyebrow" class="eyebrow">Field Session Complete</p>
+        <h2 id="resultTitle">Network Restored</h2>
+        <div class="result-score"><strong id="finalScore">0</strong><span id="resultScoreLabel">survey points</span></div>
+        <p id="resultText" class="intro"></p>
+        <div class="buttons">
+          <button id="nextLevelButton" class="primary-button" type="button">Next Level</button>
+          <button id="restartButton" class="primary-button secondary-button" type="button">Play Again</button>
+          <button id="resultMenuButton" class="primary-button secondary-button" type="button">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <aside id="missionHud" class="mission-hud hidden"><h3 id="missionTitle">Mission Chain</h3><div id="missionList"></div></aside>
+
+    <nav id="gameControls" class="hud-controls hidden" aria-label="Game controls">
+      <button id="pauseButton" class="icon-button" type="button" title="Pause">Ⅱ</button>
+      <button id="restartHudButton" class="icon-button" type="button" title="Restart">↻</button>
+      <button id="soundButton" class="icon-button" type="button" title="Mute">♪</button>
+      <input id="volumeSlider" type="range" min="0" max="100" value="70" aria-label="Volume">
     </nav>
 
-    <aside id="missionHud" class="mission-hud hidden" aria-label="Mission objectives">
-      <div class="mission-hud-header">
-        <div>
-          <p class="mission-kicker">Containment protocol</p>
-          <h3>Mission Chain</h3>
-        </div>
-        <span id="missionHudStatus" class="mission-hud-status">0/5</span>
-      </div>
-      <ol id="missionList" class="mission-list"></ol>
-    </aside>
+    <aside id="achievementToast" class="toast" aria-live="polite"><small>Achievement unlocked</small><strong id="toastTitle"></strong></aside>
   </main>
-  <script src="script.js"></script>
+
+  <script>
+    (() => {
+      "use strict";
+      const canvas=document.getElementById("gameCanvas"), ctx=canvas.getContext("2d");
+      const W=1280,H=720;
+      const $=id=>document.getElementById(id);
+      const mainMenu=$("mainMenu"),instructionsPanel=$("instructionsPanel"),pausePanel=$("pausePanel"),resultPanel=$("resultPanel");
+      const gameControls=$("gameControls"),missionHud=$("missionHud"),missionList=$("missionList"),achievementToast=$("achievementToast");
+
+      const STORAGE="botanicalHypsometerComplete_v1";
+      const defaultProgress={unlocked:1,completed:[],score:0,highScores:{},achievements:{},sound:true,volume:.7};
+      let progress=loadProgress();
+
+      const LEVELS=[
+        {id:1,name:"Outer Conservatory",duration:105,limit:14,nodes:7,rails:4,mission:"Calibration Walk",density:4},
+        {id:2,name:"Spore Gallery",duration:95,limit:12,nodes:8,rails:5,mission:"Gallery Circuit",density:5},
+        {id:3,name:"Conservatory Master",duration:150,limit:16,nodes:10,rails:5,mission:"Master Survey",density:7}
+      ];
+      const ACHIEVEMENTS=[
+        {id:"first",title:"First Reading",mark:"◇"},{id:"survey",title:"Master Surveyor",mark:"◉"},
+        {id:"collision",title:"Untouchable",mark:"◆"},{id:"efficient",title:"Precision Pilot",mark:"✦"},{id:"champion",title:"Conservatory Champion",mark:"♛"}
+      ];
+
+      const rails=[
+        {id:"A",x:115,left:99,right:131,top:205,bottom:550,shaft:"Shaft A-1"},
+        {id:"B",x:365,left:349,right:381,top:205,bottom:550,shaft:"Shaft B-2"},
+        {id:"C",x:615,left:599,right:631,top:205,bottom:550,shaft:"Shaft C-3"},
+        {id:"D",x:865,left:849,right:881,top:205,bottom:550,shaft:"Shaft D-4"},
+        {id:"E",x:1115,left:1099,right:1131,top:205,bottom:550,shaft:"Shaft E-5"}
+      ];
+
+      const state={mode:"menu",activeLevel:1,level:null,time:0,levelTime:0,score:0,selected:null,target:null,readings:0,moves:0,errors:0,contamination:false,contaminationTimer:18,contaminationDuration:0,warning:0,cycle:0,postReadings:0,recoveryUntil:0,particles:[],spores:[],feedback:[],celebration:0,keys:new Set(),player:{x:150,y:490,vx:0,facing:1,aim:-.15},nodes:[],missions:[],sound:true,volume:.7,audio:null,gain:null};
+
+      function loadProgress(){try{const s=JSON.parse(localStorage.getItem(STORAGE));if(!s)return {...defaultProgress};return {...defaultProgress,...s,completed:Array.isArray(s.completed)?s.completed:[],highScores:s.highScores||{},achievements:s.achievements||{}};}catch(e){return {...defaultProgress};}}
+      function saveProgress(){try{localStorage.setItem(STORAGE,JSON.stringify(progress));}catch(e){}}
+      function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+      function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+      function createNodes(level){
+        const names=["Dusky Fern","Amber Crown","Glass Moss","Violet Calyx","Copper Bracken","Thorn Star","Night Bloom","Prism Orchid","Cinder Frond","Crown of Glass"];
+        const starts=[150,210,300,510,690,780,870,1050,1120,1180];
+        const nodes=[];
+        for(let i=0;i<level.nodes;i++){
+          const railIndex=i%(level.rails);
+          const railId=rails[railIndex].id;
+          const elevation=[8,12,16,20,24,10,14,18,22,26][i];
+          const routeStart=Math.max(0,railIndex-1),routeEnd=Math.min(level.rails-1,railIndex+(i%2));
+          const permitted=rails.slice(routeStart,routeEnd+1).map(r=>r.id);
+          nodes.push({id:`SPR-${String(i+1).padStart(2,"0")}`,name:names[i],x:starts[i],base:560,h:[285,350,245,325,210,380,290,270,305,225][i],type:i%2?"palma":"fern",polarity:i%2?"negative":"positive",railId:null,elevation:null,targetRail:railId,targetElevation:elevation,permitted,measured:false,moveProgress:1,moveDuration:.8});
+        }
+        return nodes;
+      }
+
+      function createMissions(level){
+        const pairs=state.nodes.slice(0,2).map(n=>n.id);
+        return[
+          {id:"pair",title:"Calibration Pair",detail:`Secure ${pairs.join(" + ")}`,required:2,progress:0,unlocked:true,done:false,kind:"pair",ids:pairs},
+          {id:"vertical",title:"Vertical Survey",detail:"Distinct target elevations",required:Math.min(level.nodes,3),progress:0,unlocked:false,done:false,kind:"vertical"},
+          {id:"shafts",title:"Multi-Shaft Network",detail:`Measure across ${level.rails} shafts`,required:level.rails,progress:0,unlocked:false,done:false,kind:"shafts"},
+          {id:"contamination",title:"Contamination Recovery",detail:"Survive 1 cycle + secure 2 nodes",required:3,progress:0,unlocked:false,done:false,kind:"contamination"},
+          {id:"master",title:level.mission,detail:`Secure all ${level.nodes} nodes`,required:level.nodes,progress:0,unlocked:false,done:false,kind:"all"}
+        ];
+      }
+
+      function resetGame(){
+        const level=LEVELS[state.activeLevel-1];
+        state.level=level;state.mode="playing";state.time=0;state.levelTime=level.duration;state.score=0;state.selected=null;state.target=null;state.readings=0;state.moves=0;state.errors=0;state.contamination=false;state.contaminationTimer=18;state.contaminationDuration=0;state.warning=5;state.cycle=0;state.postReadings=0;state.recoveryUntil=0;state.celebration=0;state.feedback=[];state.particles=[];state.player={x:150,y:490,vx:0,facing:1,aim:-.15};
+        state.nodes=createNodes(level);state.missions=createMissions(level);initSpores(level.density*12+20);renderMissions();
+        mainMenu.classList.add("hidden");instructionsPanel.classList.add("hidden");pausePanel.classList.add("hidden");resultPanel.classList.add("hidden");missionHud.classList.remove("hidden");gameControls.classList.remove("hidden");
+      }
+
+      function showMainMenu(){state.mode="menu";mainMenu.classList.remove("hidden");pausePanel.classList.add("hidden");resultPanel.classList.add("hidden");missionHud.classList.add("hidden");gameControls.classList.add("hidden");renderProgression();}
+
+      function elevationY(y,r){const clamped=clamp(y,r.top,r.bottom);return 30*(r.bottom-clamped)/(r.bottom-r.top);}
+      function elevationPixel(e,r){return r.bottom-e/30*(r.bottom-r.top);}
+      function nodeY(n){return n.base-n.h;}
+
+      function initSpores(count=68){state.spores=[];for(let i=0;i<count;i++)state.spores.push({x:Math.random()*W,y:100+Math.random()*450,vx:(Math.random()*2-1)*18,vy:(Math.random()*2-1)*12,size:1+Math.random()*3,phase:Math.random()*6.28,opacity:.18+Math.random()*.5});}
+
+      function ensureAudio(){if(!state.audio){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;state.audio=new AC();state.gain=state.audio.createGain();state.gain.gain.value=progress.sound?progress.volume:0;state.gain.connect(state.audio.destination);}if(state.audio.state==='suspended')state.audio.resume();}
+      function tone(freq,duration=.12,type="sine",volume=.05,delay=0){ensureAudio();if(!progress.sound||!state.audio)return;const t=state.audio.currentTime+delay,o=state.audio.createOscillator(),g=state.audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(state.gain);o.start(t);o.stop(t+duration+.03);}
+
+      function burst(x,y,count,color="#e9d98a") {for(let i=0;i<count;i++){const a=Math.random()*6.28,s=25+Math.random()*95;state.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5+Math.random()*.8,color,size:1+Math.random()*3});}}
+
+      function update(dt){
+        if(state.mode!=="playing")return;
+        state.time+=dt;state.levelTime=Math.max(0,state.levelTime-dt);
+        if(state.levelTime<=0){finish(false,"The 150-second field window has expired.");return;}
+        if(state.readings>=state.nodes.length){finish(true,"Every specimen is secured and the conservatory network is stable.");return;}
+
+        const p=state.player;
+        const dir=(state.keys.has("KeyD")||state.keys.has("ArrowRight")?1:0)-(state.keys.has("KeyA")||state.keys.has("ArrowLeft")?1:0);
+        p.vx+=dir*900*dt;p.vx*=Math.pow(.002,dt);p.x=clamp(p.x+p.vx*dt,75,1205);if(dir)p.facing=dir;
+        if(state.keys.has("KeyW")||state.keys.has("ArrowUp"))p.aim-=.7*dt;
+        if(state.keys.has("KeyS")||state.keys.has("ArrowDown"))p.aim+=.7*dt;
+        p.aim=clamp(p.aim,-1.25,-.05);
+
+        state.nodes.forEach(n=>{if(n.moveProgress<1&&!state.contamination){n.moveProgress=clamp(n.moveProgress+dt/n.moveDuration,0,1);const e=n.moveProgress*n.moveProgress*(3-2*n.moveProgress);n.x=n.fromX+(n.targetX-n.fromX)*e;n.h=n.fromH+(n.targetH-n.fromH)*e;if(n.moveProgress===1){n.x=n.targetX;n.h=n.targetH;burst(n.x,nodeY(n),16,"#f3df91");}}});
+
+        state.target=state.nodes.reduce((b,n,i)=>Math.abs(n.x-p.x)<Math.abs(state.nodes[b].x-p.x)?i:b,0);
+
+        state.particles.forEach(v=>{v.life-=dt;v.x+=v.vx*dt;v.y+=v.vy*dt;v.vy+=45*dt;});state.particles=state.particles.filter(v=>v.life>0);
+        state.feedback.forEach(f=>{f.life-=dt;f.y-=28*dt;});state.feedback=state.feedback.filter(f=>f.life>0);
+
+        if(state.contamination){state.contaminationDuration-=dt;if(state.contaminationDuration<=0){state.contamination=false;state.cycle++;state.recoveryUntil=state.time+18;state.postReadings=0;state.contaminationTimer=clamp(18-state.cycle*1.5,10,18);state.selected=null;burst(p.x,p.y-20,18,"#aef0c3");updateMissions();}}
+        else{state.contaminationTimer-=dt;if(state.contaminationTimer<=0){state.contamination=true;state.contaminationDuration=levelDurationPattern(state.cycle);state.selected=null;tone(180,.32,"sawtooth",.05);}}
+
+        state.spores.forEach(s=>{s.phase+=dt*(.8+(state.contamination?1.2:.3));s.x+=s.vx*dt+(Math.sin(s.phase)*12*dt)*(state.contamination?2:1);s.y+=s.vy*dt+Math.cos(s.phase*.7)*8*dt;if(s.x<0)s.x=W;if(s.x>W)s.x=0;if(s.y<100)s.y=550;if(s.y>555)s.y=100;});
+      }
+
+      function levelDurationPattern(cycle){return [5,6,5,4][cycle%4];}
+
+      function moveNode(x,y){
+        if(state.mode!=="playing"||state.selected===null)return;
+        if(state.contamination){notify("Contamination: node movement locked",true);tone(120,.12,"square",.04);return;}
+        const rail=rails.slice(0,state.level.rails).find(r=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom);
+        if(!rail){notify("Pointer outside a measurement shaft",true);tone(120,.12,"square",.04);return;}
+        const n=state.nodes[state.selected];
+        if(n.measured){notify(`${n.id} is already secured`,true);return;}
+        if(!n.permitted.includes(rail.id)){notify(`${n.id} cannot enter Shaft ${rail.id}`,true);tone(120,.12,"square",.04);return;}
+        const destinationY=clamp(y,rail.top+12,rail.bottom-12);
+        for(const o of state.nodes){if(o===n||o.moveProgress<1||!o.railId)continue;if(o.railId===rail.id&&Math.abs((o.base-o.h)-destinationY)<68){notify(o.polarity===n.polarity?`Charge clash with ${o.id}`:`Insufficient vertical clearance`,true);state.errors++;tone(120,.12,"square",.04);return;}}
+        n.fromX=n.x;n.fromH=n.h;n.targetX=rail.x;n.targetH=n.base-destinationY;n.moveProgress=0;n.moveDuration=.8;n.railId=rail.id;n.elevation=elevationY(destinationY,rail);state.moves++;notify(`Route accepted · Rail ${rail.id}`,false);tone(210,.12,"triangle",.05);burst(rail.x,destinationY,10,"#e9d98a");
+      }
+
+      function selectNode(x,y){for(let i=state.nodes.length-1;i>=0;i--){const n=state.nodes[i],nx=n.x,ny=nodeY(n);if(Math.hypot(x-nx,y-ny)<=50){state.selected=i;if(!n.measured){notify(`${n.id} selected · choose permitted shaft`,false);tone(620,.08,"sine",.06);}return;}}state.selected=null;}
+
+      function lockReading(){
+        if(state.mode!=="playing"||state.target===null)return;
+        const n=state.nodes[state.target];
+        if(n.measured){notify(`${n.id} is already recorded`,true);return;}
+        if(!n.railId){notify(`${n.id} needs a rail assignment`,true);state.errors++;return;}
+        if(n.railId!==n.targetRail){notify(`${n.id} requires Rail ${n.targetRail}`,true);state.errors++;return;}
+        const error=Math.abs(n.elevation-n.targetElevation);
+        if(error>.75){notify(`${n.id}: target ${n.targetElevation}m · error ${error.toFixed(1)}m`,true);state.errors++;return;}
+        n.measured=true;state.readings++;state.score+=180+Math.max(0,30-Math.abs(n.elevation-n.targetElevation)*2);
+        if(state.recoveryUntil>0&&state.time<=state.recoveryUntil&&state.cycle>=1)state.postReadings++;
+        addFeedback(n.x,nodeY(n)-35,"✓ RECORDED +", "#f2dda0");burst(n.x,nodeY(n),24,"#f5df82");tone(523,.18,"sine",.07);setTimeout(()=>tone(659,.18,"sine",.07),70);setTimeout(()=>tone(784,.22,"triangle",.07),140);unlockAchievements();updateMissions();
+      }
+
+      function notify(message,error){state.feedback.push({text:message,error,x:640,y:130,life:2.4});tone(error?120:390,error?.1:.07,error?"square":"sine",.04);}
+      function addFeedback(x,y,text,color){state.feedback.push({text,x,y,life:1.6,color,error:false});}
+
+      function updateMissions(){
+        for(let i=0;i<state.missions.length;i++){
+          const m=state.missions[i];if(i>0)m.unlocked=state.missions[i-1].done;if(!m.unlocked)continue;
+          if(m.kind==='pair')m.progress=state.nodes.filter(n=>m.ids.includes(n.id)&&n.measured).length;
+          if(m.kind==='vertical')m.progress=new Set(state.nodes.filter(n=>n.measured).map(n=>n.targetElevation)).size;
+          if(m.kind==='shafts')m.progress=new Set(state.nodes.filter(n=>n.measured).map(n=>n.railId)).size;
+          if(m.kind==='contamination')m.progress=(state.cycle>=1?1:0)+Math.min(2,state.postReadings);
+          if(m.kind==='all')m.progress=state.readings;
+          m.progress=Math.min(m.required,m.progress);const completed=!m.done&&m.progress>=m.required;if(completed){m.done=true;state.score+=300;addFeedback(640,170,`${m.title.toUpperCase()} +300`,"#f2dda0");tone(392+.05*i*40,.2,"triangle",.06,i*.04);} 
+        }
+        renderMissions();
+      }
+
+      function renderMissions(){missionList.innerHTML="";state.missions.forEach((m,i)=>{const row=document.createElement("div");row.className=`mission-row${m.done?' done':''}${m.unlocked?'':' locked'}`;row.innerHTML=`<div class="mission-marker">${m.done?'✓':m.unlocked?String(i+1).padStart(2,'0'):'◇'}</div><div class="mission-copy"><strong>${m.title}</strong><small>${m.unlocked?`${m.detail} · ${m.progress}/${m.required}`:'Locked — complete previous objective'}</small><div class="mission-track"><i style="width:${m.required?m.progress/m.required*100:0}%"></i></div></div>`;missionList.appendChild(row);});}
+
+      function unlockAchievements(){
+        if(state.readings>=1)award("first");if(state.readings>=state.level.nodes)award("survey");if(state.errors===0&&state.readings===state.nodes.length)award("collision");if(state.moves<=state.level.limit&&state.readings===state.nodes.length)award("efficient");if(progress.completed.length>=3)award("champion");
+      }
+      function award(id){if(progress.achievements[id])return;progress.achievements[id]=true;const a=ACHIEVEMENTS.find(v=>v.id===id);$("toastTitle").textContent=a.title;achievementToast.classList.add("show");setTimeout(()=>achievementToast.classList.remove("show"),2800);saveProgress();renderProgression();}
+
+      function finish(success,text){
+        if(state.mode!=="playing")return;
+        state.mode=success?"victory":"gameover";
+        if(success){progress.completed=[...new Set([...progress.completed,state.activeLevel])];progress.unlocked=Math.max(progress.unlocked,Math.min(3,state.activeLevel+1));progress.highScores[state.activeLevel]=Math.max(progress.highScores[state.activeLevel]||0,state.score);progress.score=(progress.score||0)+state.score;unlockAchievements();saveProgress();state.celebration=5;burst(W/2,220,100,"#f5df82");tone(392,.35,"triangle",.08);setTimeout(()=>tone(523,.35,"triangle",.08),120);setTimeout(()=>tone(659,.5,"triangle",.08),240);}else{saveProgress();}
+        missionHud.classList.add("hidden");gameControls.classList.add("hidden");$("resultEyebrow").textContent=success?"Mastery Confirmed":"Survey Failed";$("resultTitle").textContent=success?"Network Restored":"Containment Lost";$("finalScore").textContent=state.score;$("resultText").textContent=text;$("nextLevelButton").style.display=success&&state.activeLevel<3?"inline-block":"none";resultPanel.classList.remove("hidden");renderProgression();
+      }
+
+      function renderProgression(){
+        $("totalScore").textContent=`${(progress.score||0).toLocaleString()} pts`;$("levelGrid").innerHTML="";
+        LEVELS.forEach(level=>{const b=document.createElement("button");b.type="button";b.className=`level-card${level.id===state.activeLevel?' active':''}`;b.disabled=level.id>progress.unlocked;b.innerHTML=`<span>LEVEL ${level.id}</span><strong>${level.name}</strong><small>${b.disabled?'Locked':progress.highScores[level.id]?`Best ${progress.highScores[level.id]}`:'Available'}</small>`;b.onclick=()=>{state.activeLevel=level.id;renderProgression();};$("levelGrid").appendChild(b);});
+        $("achievementList").innerHTML="";ACHIEVEMENTS.forEach(a=>{const d=document.createElement("div");d.className=`achievement${progress.achievements[a.id]?" unlocked":""}`;d.innerHTML=`<span>${progress.achievements[a.id]?a.mark:"◇"}</span><strong>${a.title}</strong>`;$("achievementList").appendChild(d);});
+      }
+
+      function drawBackground(){
+        const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#9ebdac");g.addColorStop(.65,"#ccdabe");g.addColorStop(1,"#789379");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+        ctx.fillStyle="rgba(255,255,220,.12)";ctx.beginPath();ctx.moveTo(112,0);ctx.lineTo(350,0);ctx.lineTo(228,558);ctx.lineTo(78,558);ctx.closePath();ctx.fill();
+        ctx.strokeStyle="rgba(229,241,218,.55)";ctx.lineWidth=4;for(let x=48;x<W;x+=194){ctx.beginPath();ctx.moveTo(x,42);ctx.lineTo(x-24,558);ctx.stroke();}
+        ctx.fillStyle="#536d5d";ctx.fillRect(0,556,W,164);const floor=ctx.createLinearGradient(0,550,0,H);floor.addColorStop(0,"#c5bd94");floor.addColorStop(1,"#7f8562");ctx.fillStyle=floor;ctx.beginPath();ctx.moveTo(0,560);ctx.quadraticCurveTo(640,530,1280,560);ctx.lineTo(1280,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();ctx.strokeStyle="rgba(235,241,216,.48)";ctx.beginPath();ctx.moveTo(0,548);ctx.lineTo(W,548);ctx.stroke();
+      }
+
+      function drawShafts(){state.level&&rails.slice(0,state.level.rails).forEach(r=>{ctx.fillStyle="rgba(239,244,216,.13)";ctx.fillRect(r.left,r.top,r.right-r.left,r.bottom-r.top);ctx.strokeStyle="rgba(211,201,150,.82)";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(r.left,r.top);ctx.lineTo(r.left,r.bottom);ctx.moveTo(r.right,r.top);ctx.lineTo(r.right,r.bottom);ctx.stroke();ctx.fillStyle="#416850";ctx.textAlign="center";ctx.font="700 10px Arial";ctx.fillText(`RAIL ${r.id} · ${r.shaft}`,r.x,r.top-20);ctx.textAlign="right";ctx.font="600 9px Arial";for(let m=30;m>=0;m-=5){const y=elevationPixel(m,r);ctx.fillStyle="#435f4f";ctx.fillText(`${m}m`,r.left-10,y+3);}ctx.strokeStyle="rgba(242,231,180,.66)";ctx.setLineDash([5,7]);ctx.beginPath();ctx.moveTo(r.x,r.top);ctx.lineTo(r.x,r.bottom);ctx.stroke();ctx.setLineDash([]);});}
+
+      function drawNodes(){state.nodes.forEach((n,i)=>{const x=n.x,y=nodeY(n);ctx.save();ctx.translate(x,y);const sway=Math.sin(state.time*.8+i)*3;ctx.translate(sway,0);ctx.fillStyle=n.measured?"#91b58c":"#52674a";ctx.beginPath();ctx.ellipse(0,0,24,44,0,0,6.28);ctx.fill();for(let j=-2;j<=2;j++){ctx.fillStyle=j%2?"#66865a":"#4f7652";ctx.beginPath();ctx.ellipse(j*9,-18-Math.abs(j)*3,20,7,j*.5,0,6.28);ctx.fill();}ctx.fillStyle="#806d4d";ctx.beginPath();ctx.ellipse(0,n.base-y-3,43,14,0,0,6.28);ctx.fill();ctx.restore();ctx.fillStyle=n.measured?"#f2df99":"#fff5c9";ctx.beginPath();ctx.arc(x,y,7,0,6.28);ctx.fill();ctx.fillStyle=n.measured?"#e8d99a":"#5f7f69";ctx.font="700 9px Arial";ctx.textAlign="center";ctx.fillText(n.id,x,y-52);if(n.measured){ctx.fillStyle="#f2df99";ctx.fillText("✓ RECORDED",x,y-66);}if(state.selected===i){ctx.strokeStyle="#ffe59a";ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,42+Math.sin(state.time*5)*4,0,6.28);ctx.stroke();}});}
+
+      function drawPlayer(){const p=state.player;ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.facing,1);ctx.fillStyle="#d8cfae";ctx.beginPath();ctx.roundRect(-19,18,38,47,14);ctx.fill();ctx.fillStyle="#385747";ctx.fillRect(-21,47,42,18);ctx.fillStyle="#d7a86f";ctx.beginPath();ctx.arc(0,0,16,0,6.28);ctx.fill();ctx.restore();ctx.save();ctx.translate(p.x+p.facing*20,p.y+25);ctx.rotate(p.aim);ctx.strokeStyle="#a9a27d";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(88,0);ctx.stroke();ctx.fillStyle="#dfe2c5";ctx.beginPath();ctx.arc(91,0,6,0,6.28);ctx.fill();ctx.restore();}
+
+      function drawSpores(){state.spores.forEach(s=>{const r=s.size*(state.contamination?1.7:1);ctx.globalAlpha=s.opacity*(state.contamination?1.4:.7);ctx.fillStyle=state.contamination?"#d8e9b2":"#eef3c7";ctx.beginPath();ctx.arc(s.x,s.y,r,0,6.28);ctx.fill();});ctx.globalAlpha=1;}
+
+      function drawEffects(){state.particles.forEach(v=>{ctx.globalAlpha=Math.max(0,v.life);ctx.fillStyle=v.color;ctx.beginPath();ctx.arc(v.x,v.y,v.size,0,6.28);ctx.fill();});ctx.globalAlpha=1;state.feedback.forEach(f=>{ctx.globalAlpha=Math.min(1,f.life);ctx.textAlign="center";ctx.fillStyle=f.error?"#c96c5e":f.color||"#f4edda";ctx.font="700 12px Arial";ctx.fillText(f.text,f.x,f.y);});ctx.globalAlpha=1;if(state.contamination){ctx.save();ctx.strokeStyle="rgba(224,97,69,.55)";ctx.lineWidth=10;ctx.strokeRect(5,5,W-10,H-10);ctx.fillStyle="rgba(94,48,48,.94)";roundRect(510,142,260,58,12);ctx.fill();ctx.fillStyle="#ffe5c4";ctx.textAlign="center";ctx.font="700 12px Arial";ctx.fillText("SPORE CONTAMINATION",640,164);ctx.font="700 16px Arial";ctx.fillText(`MOVEMENT LOCKED · ${Math.max(0,Math.ceil(state.contaminationDuration))}s`,640,188);ctx.restore();}if(state.mode==='victory'&&state.celebration>0){state.celebration-=.016;ctx.fillStyle=`rgba(255,240,170,${Math.min(.24,state.celebration*.05)})`;ctx.beginPath();ctx.arc(W/2,H/2,180+state.celebration*30,0,6.28);ctx.fill();}}
+
+      function drawHud(){if(state.mode!=="playing")return;ctx.fillStyle="rgba(28,60,48,.90)";roundRect(35,638,1210,58,14);ctx.fill();ctx.fillStyle="#f1d77f";ctx.textAlign="left";ctx.font="700 11px Arial";ctx.fillText(`SCORE ${state.score}`,58,661);ctx.fillStyle="#d8e1b9";ctx.fillText(`OBJECTIVES ${state.readings}/${state.nodes.length}  ·  MOVES ${state.moves}/${state.level.limit}  ·  ERRORS ${state.errors}`,58,682);ctx.textAlign="right";ctx.fillStyle=state.levelTime<20?"#ffad9b":"#f1d77f";ctx.font="700 16px Arial";ctx.fillText(`TIME ${Math.max(0,Math.ceil(state.levelTime))}s`,1218,664);if(state.selected!==null){const n=state.nodes[state.selected];ctx.textAlign="center";ctx.fillStyle="#e6efca";ctx.font="700 10px Arial";ctx.fillText(`${n.id} · TARGET RAIL ${n.targetRail} · TARGET ${n.targetElevation}m`,640,662);}}
+
+      function draw(){ctx.clearRect(0,0,W,H);drawBackground();drawShafts();drawNodes();drawPlayer();drawSpores();drawEffects();drawHud();if(state.mode==="paused"||state.mode===" ")ctx.fillStyle="rgba(20,48,39,.12)";}
+
+      let last=performance.now();function loop(now){const dt=Math.min((now-last)/1000,.033);last=now;update(dt);draw();requestAnimationFrame(loop);}requestAnimationFrame(loop);
+
+      function canvasPoint(event){const r=canvas.getBoundingClientRect();return{x:(event.clientX-r.left)/r.width*W,y:(event.clientY-r.top)/r.height*H};}
+      canvas.addEventListener("pointermove",e=>{if(state.mode!=="playing")return;const p=canvasPoint(e);state.player.aim=clamp(Math.atan2(p.y-(state.player.y-5),p.x-state.player.x),-1.25,-.05);});
+      canvas.addEventListener("pointerdown",e=>{if(state.mode!=="playing")return;const p=canvasPoint(e);if(!moveNode(p.x,p.y)){}selectNode(p.x,p.y);});
+      window.addEventListener("keydown",e=>{if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code))e.prevent.preventDefault();state.keys.add(e.code);if(e.code==='Space'&&!e.repeat)lockReading();ensureAudio();});
+      window.addEventListener("keyup",e=>state.keys.delete(e.code));
+
+      $("startButton").onclick=()=>{ensureAudio();resetGame();};
+      $("instructionsButton").onclick=()=>{mainMenu.classList.add("hidden");instructionsPanel.classList.remove("hidden");};
+      $("instructionsBack").onclick=()=>{instructionsPanel.classList.add("hidden");mainMenu.classList.remove("hidden");};
+      $("pauseButton").onclick=()=>{if(state.mode!=="playing")return;state.mode="paused";pausePanel.classList.remove("hidden");};
+      $("resumeButton").onclick=()=>{state.mode="playing";pausePanel.classList.add("hidden");};
+      $("pauseRestartButton").onclick=resetGame;$("restartHudButton").onclick=resetGame;$("restartButton").onclick=resetGame;
+      $("pauseMenuButton").onclick=showMainMenu;$("resultMenuButton").onclick=showMainMenu;
+      $("nextLevelButton").onclick=()=>{state.activeLevel=Math.min(3,state.activeLevel+1);resetGame();};
+      $("soundButton").onclick=()=>{ensureAudio();progress.sound=!progress.sound;if(state.gain)state.gain.gain.setTargetAtTime(progress.sound?progress.volume:0,state.audio.currentTime,.015);$("soundButton").textContent=progress.sound?"♪":"×";saveProgress();};
+      $("volumeSlider").oninput=e=>{ensureAudio();progress.volume=+e.target.value/100;if(state.gain)state.gain.gain.setTargetAtTime(progress.sound?progress.volume:0,state.audio.currentTime,.015);saveProgress();};
+
+      state.sound=progress.sound;state.volume=progress.volume;$("volumeSlider").value=Math.round(progress.volume*100);renderProgression();showMainMenu();
+    })();
+  </script>
 </body>
 </html>
