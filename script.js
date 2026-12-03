@@ -19,10 +19,10 @@
   const BASE_H = 720;
   const keys = new Set();
 
-  const CONTAMINATION_INTERVAL = 22;
-  const CONTAMINATION_DURATION = 8;
-  const CHALLENGE_DURATION = 75;
-  const CHALLENGE_WARNING_SECONDS = 15;
+  const CONTAMINATION_INTERVAL = 18;
+  const CONTAMINATION_DURATION = 6;
+  const CHALLENGE_DURATION = 105;
+  const CHALLENGE_WARNING_SECONDS = 20;
 
   let audioContext = null;
   let masterGain = null;
@@ -52,6 +52,9 @@
     movementCount: 0,
     collisionErrors: 0,
     failedObjectives: 0,
+    objectiveScore: 0,
+    objectivesLocked: 0,
+    contaminationAttempts: 0,
     challengeBonusAwarded: false,
     scorePulse: 0,
     scoreFeedback: [],
@@ -68,16 +71,20 @@
   };
 
   const plants = [
-    { id: "BOT-01", x: 245, base: 560, h: 315, type: "palma", name: "Palma Magnifica", charge: 82, polarity: "positive", measured: false, railId: "A", elevation: null, fromX: 245, fromY: 245, targetX: 245, targetY: 245, moveProgress: 1 },
-    { id: "BOT-02", x: 490, base: 560, h: 250, type: "fern", name: "Fern of Records", charge: 68, polarity: "negative", measured: false, railId: null, elevation: null, fromX: 490, fromY: 310, targetX: 490, targetY: 310, moveProgress: 1 },
-    { id: "BOT-03", x: 745, base: 560, h: 340, type: "palma", name: "Giant Aralia", charge: 91, polarity: "positive", measured: false, railId: null, elevation: null, fromX: 745, fromY: 220, targetX: 745, targetY: 220, moveProgress: 1 },
-    { id: "BOT-04", x: 1010, base: 560, h: 275, type: "fern", name: "Silver Sedge", charge: 74, polarity: "negative", measured: false, railId: "C", elevation: null, fromX: 1010, fromY: 285, targetX: 1010, targetY: 285, moveProgress: 1 }
+    { id: "SPR-01", x: 150, base: 560, h: 285, type: "fern", name: "Dusky Spore Fern", charge: 86, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "A", targetElevation: 24, moveProgress: 1 },
+    { id: "SPR-02", x: 330, base: 560, h: 350, type: "palma", name: "Amber Crown", charge: 71, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "A", targetElevation: 17, moveProgress: 1 },
+    { id: "SPR-03", x: 510, base: 560, h: 245, type: "fern", name: "Glasshouse Moss", charge: 93, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "B", targetElevation: 28, moveProgress: 1 },
+    { id: "SPR-04", x: 690, base: 560, h: 325, type: "palma", name: "Violet Calyx", charge: 66, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "B", targetElevation: 12, moveProgress: 1 },
+    { id: "SPR-05", x: 870, base: 560, h: 210, type: "fern", name: "Copper Bracken", charge: 78, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "C", targetElevation: 26, moveProgress: 1 },
+    { id: "SPR-06", x: 1050, base: 560, h: 380, type: "palma", name: "Thorn Star", charge: 89, polarity: "negative", measured: false, railId: null, elevation: null, targetRail: "C", targetElevation: 9, moveProgress: 1 },
+    { id: "SPR-07", x: 1180, base: 560, h: 290, type: "fern", name: "Night Bloom", charge: 74, polarity: "positive", measured: false, railId: null, elevation: null, targetRail: "D", targetElevation: 20, moveProgress: 1 }
   ];
 
   const measurementRails = [
-    { id: "A", x: 320, leftBound: 304, rightBound: 336, top: 205, bottom: 550, minElevation: 0, maxElevation: 20, scaleInterval: 1, majorInterval: 5 },
-    { id: "B", x: 640, leftBound: 624, rightBound: 656, top: 205, bottom: 550, minElevation: 0, maxElevation: 20, scaleInterval: 1, majorInterval: 5 },
-    { id: "C", x: 960, leftBound: 944, rightBound: 976, top: 205, bottom: 550, minElevation: 0, maxElevation: 20, scaleInterval: 1, majorInterval: 5 }
+    { id: "A", x: 205, leftBound: 189, rightBound: 221, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 },
+    { id: "B", x: 485, leftBound: 469, rightBound: 501, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 },
+    { id: "C", x: 765, leftBound: 749, rightBound: 781, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 },
+    { id: "D", x: 1045, leftBound: 1029, rightBound: 1061, top: 205, bottom: 550, minElevation: 0, maxElevation: 30, scaleInterval: 1, majorInterval: 5 }
   ];
 
   function canvasYToElevation(y, rail) {
@@ -156,7 +163,7 @@
     const complete = plants.every(p => p.measured);
     playCompletionSound(complete);
 
-    if (complete && state.collisionErrors === 0 && !state.challengeBonusAwarded) {
+    if (complete && state.collisionErrors === 0 && state.failedObjectives === 0 && !state.challengeBonusAwarded) {
       state.challengeBonusAwarded = true;
       addScoreFeedback(250, "COLLISION-FREE BONUS +250", "#aef0c3");
     }
@@ -331,17 +338,40 @@
     const distance = Math.hypot(tipX - targetX, tipY - targetY);
 
     if (distance < 155) {
-      const rail = measurementRails.reduce((nearest, candidate) =>
-        Math.abs(candidate.x - targetX) < Math.abs(nearest.x - targetX) ? candidate : nearest,
-      measurementRails[0]);
-      const elevation = canvasYToElevation(targetY, rail);
-      plant.railId = rail.id;
-      plant.elevation = elevation;
+      if (!plant.railId) {
+        state.failedObjectives += 1;
+        addScoreFeedback(-20, "NO RAIL ASSIGNMENT -20");
+        setActionFeedback(`${plant.id} has not been assigned to a rail.`, "error", state.targetIndex);
+        burst(tipX, tipY, 8, "#bcae78");
+        return;
+      }
+
+      if (plant.railId !== plant.targetRail) {
+        state.failedObjectives += 1;
+        addScoreFeedback(-20, "WRONG RAIL -20");
+        setActionFeedback(`${plant.id} requires Rail ${plant.targetRail}.`, "error", state.targetIndex);
+        burst(tipX, tipY, 8, "#bcae78");
+        return;
+      }
+
+      const elevationError = Math.abs(plant.elevation - plant.targetElevation);
+      if (elevationError > 0.75) {
+        state.failedObjectives += 1;
+        addScoreFeedback(-20, "ELEVATION ERROR -20");
+        setActionFeedback(`${plant.id}: target ${plant.targetElevation} m (error ${elevationError.toFixed(1)} m).`, "error", state.targetIndex);
+        burst(tipX, tipY, 8, "#bcae78");
+        return;
+      }
+
+      const rail = measurementRails.find(candidate => candidate.id === plant.railId);
+      const elevation = plant.elevation;
 
       const reference = state.referenceIndex === null ? null : plants[state.referenceIndex];
       const measurement = getElevationDifference(plant, reference);
       plant.measured = true;
       state.readings++;
+      state.objectivesLocked++;
+      state.objectiveScore += 180;
       state.lastMeasurement = {
         plantId: plant.id,
         railId: rail.id,
@@ -356,7 +386,7 @@
       const measurementPoints = 70 + Math.round(accuracy * 30);
       const efficiencyBonus = state.movementCount <= plants.length ? 15 : 0;
       playMeasurementSound();
-      addScoreFeedback(measurementPoints + efficiencyBonus, `ACCURATE READING +${measurementPoints + efficiencyBonus}`, "#f2dda0");
+      addScoreFeedback(measurementPoints + efficiencyBonus + 180, `NODE SECURED +${measurementPoints + efficiencyBonus + 180}`, "#f2dda0");
 
       state.measurementConfirmation = { x: targetX, y: targetY, life: 1 };
       state.measurementConfirmationTimer = 2.2;
@@ -390,6 +420,7 @@
 
     if (state.contaminationActive) {
       state.failedObjectives += 1;
+      state.contaminationAttempts += 1;
       playCollisionSound();
       addScoreFeedback(-10, "LOCKED ATTEMPT -10");
       setCollisionWarning("Contamination active — node arrangements locked", state.selectedIndex);
@@ -557,7 +588,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145, i = 0; x < 1200, x += 190, i++) {
+    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -725,6 +756,10 @@
     ctx.fillStyle = "#e9dfba";
     ctx.font = "600 10px DM Sans";
     ctx.fillText(`RAILS ${railOccupancy}`, 58, 682);
+
+    ctx.fillStyle = "#d8e1b9";
+    ctx.textAlign = "left";
+    ctx.fillText(`OBJECTIVES  ${state.objectivesLocked}/${plants.length} SECURED  ·  ERRORS ${state.failedObjectives}  ·  TIME ${Math.max(0, Math.ceil(state.levelTime))}s`, 58, 682);
 
     ctx.fillStyle = "#d8e1b9";
     ctx.textAlign = "center";

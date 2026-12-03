@@ -207,6 +207,35 @@ kbd {
   cursor: pointer;
 }
 
+.level-instructions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 2px 0 18px;
+  color: #728177;
+  font-size: 10px;
+}
+
+.mission-instructions {
+  width: 100%;
+  justify-content: space-between;
+  padding: 10px 8px;
+  border-top: 1px solid rgba(126,149,126,.22);
+  border-bottom: 1px solid rgba(126,149,126,.22);
+}
+
+.mission-instructions b {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  margin-right: 4px;
+  border: 1px solid #aeb69d;
+  border-radius: 50%;
+  color: #557660;
+}
+
 @media (max-width: 700px), (max-height: 500px) {
   .overlay-panel { min-height: 300px; padding: 24px 30px; }
   .panel-emblem { display: none; }
