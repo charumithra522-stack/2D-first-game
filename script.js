@@ -51,7 +51,9 @@
     spores: [],
     ripples: [],
     leaves: [],
-    readingsList: []
+    readingsList: [],
+    placementEffects: [],
+    movementTrails: []
   };
 
   const plants = [
@@ -114,6 +116,8 @@
     state.particles = [];
     state.ripples = [];
     state.readingsList = [];
+    state.placementEffects = [];
+    state.movementTrails = [];
     plants.forEach(p => {
       p.measured = false;
       p.moveProgress = 1;
@@ -183,6 +187,10 @@
     state.particles = state.particles.filter(part => part.life > 0);
     state.ripples.forEach(r => r.life -= dt);
     state.ripples = state.ripples.filter(r => r.life > 0);
+    state.placementEffects.forEach(effect => effect.life -= dt);
+    state.placementEffects = state.placementEffects.filter(effect => effect.life > 0);
+    state.movementTrails.forEach(trail => trail.life -= dt * 1.25);
+    state.movementTrails = state.movementTrails.filter(trail => trail.life > 0);
 
     if (state.warningTimer > 0) {
       state.warningTimer -= dt;
@@ -222,7 +230,7 @@
 
     plants.forEach(plant => {
       if (!state.contaminationActive && plant.moveProgress < 1) {
-        plant.moveProgress = Math.min(1, plant.moveProgress + dt * 1.15);
+        plant.moveProgress = Math.min(1, plant.moveProgress + dt / (plant.moveDuration || .8));
         const eased = plant.moveProgress * plant.moveProgress * (3 - 2 * plant.moveProgress);
         plant.x = plant.fromX + (plant.targetX - plant.fromX) * eased;
         plant.h = plant.fromH + (plant.targetH - plant.fromH) * eased;
@@ -231,7 +239,10 @@
           plant.x = plant.targetX;
           plant.h = plant.targetH;
           state.movingIndex = null;
-          burst(plant.x, plant.base - plant.h, 12, "#f3df91");
+          const placedY = plant.base - plant.h;
+          state.placementEffects.push({ x: plant.x, y: placedY, life: 1 });
+          state.ripples.push({ x: plant.x, y: placedY, life: 1 });
+          burst(plant.x, placedY, 16, "#f3df91");
         }
       }
     });
@@ -357,6 +368,15 @@
     plant.targetX = rail.x;
     plant.targetH = plant.base - clampedY;
     plant.moveProgress = 0;
+    plant.moveDuration = .8;
+    state.movementTrails.push({
+      plant,
+      fromX: plant.fromX,
+      fromY: plant.base - plant.fromH,
+      toX: rail.x,
+      toY: clampedY,
+      life: 1
+    });
     state.movementCount += 1;
     plant.railId = rail.id;
     plant.elevation = targetElevation;
@@ -540,13 +560,19 @@
 
     if (state.selectedIndex === i && state.mode === "playing") {
       ctx.save();
+      const pulse = 42 + Math.sin(state.time * 5) * 4;
       ctx.shadowColor = "rgba(255,225,126,.95)";
-      ctx.shadowBlur = 24;
+      ctx.shadowBlur = 18 + Math.sin(state.time * 5) * 6;
       ctx.strokeStyle = "#ffe59a";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(plant.x, plant.base - plant.h, 42 + Math.sin(state.time * 4) * 3, 0, Math.PI * 2);
+      ctx.arc(plant.x, plant.base - plant.h, pulse, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.globalAlpha = .22;
+      ctx.fillStyle = "#fff0a5";
+      ctx.beginPath();
+      ctx.arc(plant.x, plant.base - plant.h, pulse + 10, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -554,13 +580,16 @@
 
     if (state.collisionWarning && state.collisionWarning.nodeIndex === i) {
       ctx.save();
+      const pulse = 48 + Math.sin(state.time * 12) * 7;
+      const shakeX = Math.sin(state.time * 18) * 4;
+      ctx.translate(shakeX, 0);
       ctx.shadowColor = "rgba(205,78,67,.95)";
-      ctx.shadowBlur = 22;
+      ctx.shadowBlur = 24;
       ctx.strokeStyle = "#d95e51";
       ctx.lineWidth = 5;
       ctx.setLineDash([8, 5]);
       ctx.beginPath();
-      ctx.arc(plant.x, plant.base - plant.h, 48 + Math.sin(state.time * 8) * 4, 0, Math.PI * 2);
+      ctx.arc(plant.x, plant.base - plant.h, pulse, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -746,6 +775,38 @@
         ctx.restore();
       }
     }
+
+    state.movementTrails.forEach(trail => {
+      const progress = 1 - trail.life;
+      const x = trail.fromX + (trail.toX - trail.fromX) * progress;
+      const y = trail.fromY + (trail.toY - trail.fromY) * progress;
+      ctx.save();
+      ctx.strokeStyle = `rgba(244,224,146,${trail.life * .7})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath();
+      ctx.moveTo(trail.fromX, trail.fromY);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(255,245,190,${trail.life})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 5 + progress * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    state.placementEffects.forEach(effect => {
+      ctx.save();
+      ctx.shadowColor = "rgba(244,224,146,.95)";
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = `rgba(247,231,155,${effect.life})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, 18 + (1 - effect.life) * 38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   function drawSpores() {
