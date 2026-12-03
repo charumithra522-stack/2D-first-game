@@ -45,6 +45,11 @@
     contaminationTimer: CONTAMINATION_INTERVAL,
     sporesActive: true,
     movementCount: 0,
+    collisionErrors: 0,
+    failedObjectives: 0,
+    challengeBonusAwarded: false,
+    scorePulse: 0,
+    scoreFeedback: [],
     soundEnabled: true,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
@@ -139,8 +144,23 @@
   function startGame() { resetGame(); }
 
   function finishGame() {
+    if (state.mode === "finished") return;
     state.mode = "finished";
     const complete = plants.every(p => p.measured);
+
+    if (complete && state.collisionErrors === 0 && !state.challengeBonusAwarded) {
+      state.challengeBonusAwarded = true;
+      addScoreFeedback(250, "COLLISION-FREE BONUS +250", "#aef0c3");
+    }
+
+    if (!complete && state.challengeExpired) {
+      const failedCount = plants.length - state.readings;
+      if (failedCount > 0) {
+        state.failedObjectives += failedCount;
+        addScoreFeedback(-failedCount * 40, `FAILED OBJECTIVES -${failedCount * 40}`);
+      }
+    }
+
     document.getElementById("finalScore").textContent = String(state.score);
     if (state.challengeExpired) {
       document.getElementById("resultTitle").textContent = "Time Expired";
@@ -209,6 +229,13 @@
       state.actionFeedbackTimer -= dt;
       if (state.actionFeedbackTimer <= 0) state.actionFeedback = null;
     }
+
+    if (state.scorePulse > 0) state.scorePulse = Math.max(0, state.scorePulse - dt * 3.2);
+    state.scoreFeedback.forEach(feedback => {
+      feedback.life -= dt * 1.15;
+      feedback.y -= dt * 28;
+    });
+    state.scoreFeedback = state.scoreFeedback.filter(feedback => feedback.life > 0);
 
     state.contaminationTimer -= dt;
     if (state.contaminationActive) {
@@ -311,10 +338,17 @@
         referenceElevation: reference ? measurement.reference : null
       };
       state.referenceIndex = plants.indexOf(plant);
+
+      const accuracy = Math.max(0, 1 - distance / 155);
+      const measurementPoints = 70 + Math.round(accuracy * 30);
+      const efficiencyBonus = state.movementCount <= plants.length ? 15 : 0;
+      addScoreFeedback(measurementPoints + efficiencyBonus, `ACCURATE READING +${measurementPoints + efficiencyBonus}`, "#f2dda0");
+
       state.measurementConfirmation = { x: targetX, y: targetY, life: 1 };
       state.measurementConfirmationTimer = 2.2;
     } else {
-      state.score = Math.max(0, state.score - 5);
+      state.failedObjectives += 1;
+      addScoreFeedback(-15, "INVALID MEASUREMENT -15");
       burst(tipX, tipY, 7, "#bcae78");
     }
   }
@@ -340,7 +374,9 @@
     if (state.selectedIndex === null) return false;
 
     if (state.contaminationActive) {
-      setCollisionWarning("Contamination active — node adjustments locked", state.selectedIndex);
+      state.failedObjectives += 1;
+      addScoreFeedback(-10, "LOCKED ATTEMPT -10");
+      setCollisionWarning("Contamination active — node arrangements locked", state.selectedIndex);
       burst(canvasX, canvasY, 10, "#b7d66f");
       return true;
     }
@@ -357,11 +393,16 @@
 
     const validation = validateRailDestination(plant, rail, clampedY);
     if (!validation.valid) {
+      state.collisionErrors += 1;
+      state.failedObjectives += 1;
+      addScoreFeedback(-25, "FAILED ARRANGEMENT -25");
       setActionFeedback(validation.reason, "error", validation.occupant ? plants.indexOf(validation.occupant) : null);
       burst(rail.x, clampedY, 10, "#cf604f");
       return true;
     }
 
+    const movementEfficiency = state.movementCount === 0 ? 25 : 20;
+    addScoreFeedback(movementEfficiency, `NODE ARRANGED +${movementEfficiency}`, "#d8efad");
     setActionFeedback(validation.reason, "valid", state.selectedIndex);
     plant.fromX = plant.x;
     plant.fromH = plant.h;
@@ -384,6 +425,19 @@
 
     burst(rail.x, clampedY, 14, "#e9d98a");
     return true;
+  }
+
+  function addScoreFeedback(delta, label, color = null) {
+    state.score = Math.max(0, state.score + delta);
+    state.scorePulse = 1;
+    state.scoreFeedback.push({
+      delta,
+      label,
+      life: 1,
+      x: 125,
+      y: 612,
+      color: color || (delta >= 0 ? "#f4dda0" : "#ffad9b")
+    });
   }
 
   function setCollisionWarning(message, nodeIndex = null) {
@@ -641,11 +695,16 @@
       `${rail.id}:${plants.filter(plant => plant.railId === rail.id).length}`
     ).join("  ");
 
+    ctx.save();
+    const pulseScale = 1 + state.scorePulse * .16;
+    ctx.translate(58, 661);
+    ctx.scale(pulseScale, pulseScale);
     ctx.fillStyle = "#f1d77f";
     ctx.font = "700 11px DM Sans";
     ctx.textAlign = "left";
-    ctx.fillText(`SCORE ${state.score}`, 58, 661);
-    ctx.fillText(`MOVES ${state.movementCount}`, 180, 661);
+    ctx.fillText(`SCORE ${state.score}`, 0, 0);
+    ctx.restore();
+
     ctx.fillStyle = "#e9dfba";
     ctx.font = "600 10px DM Sans";
     ctx.fillText(`RAILS ${railOccupancy}`, 58, 682);
@@ -667,6 +726,16 @@
     ctx.fillStyle = "#e9dfba";
     ctx.textAlign = "right";
     ctx.fillText(`STATUS ${state.contaminationActive ? "CONTAMINATION" : state.collisionWarning ? "COLLISION" : state.movingIndex !== null ? "MOVING" : "ACTIVE"}`, 1222, 661);
+
+    state.scoreFeedback.forEach((feedback, index) => {
+      ctx.save();
+      ctx.globalAlpha = feedback.life;
+      ctx.textAlign = "left";
+      ctx.font = "700 12px DM Sans";
+      ctx.fillStyle = feedback.color;
+      ctx.fillText(feedback.label, feedback.x, feedback.y - index * 18);
+      ctx.restore();
+    });
 
     if (state.lastMeasurement) {
       const measurement = state.lastMeasurement;
