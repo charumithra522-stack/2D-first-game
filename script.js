@@ -33,6 +33,7 @@
     soundEnabled: true,
     player: { x: 150, y: 490, vx: 0, aim: -0.15, facing: 1 },
     particles: [],
+    spores: [],
     ripples: [],
     leaves: [],
     readingsList: []
@@ -100,6 +101,7 @@
     gameControls.classList.remove("hidden");
     pauseButton.classList.remove("hidden");
     resumeButton.classList.add("hidden");
+    initializeSpores();
   }
 
   function startGame() { resetGame(); }
@@ -169,6 +171,30 @@
       const old = plants[best];
       return Math.abs(plant.x - p.x) < Math.abs(old.x - p.x) ? i : best;
     }, 0);
+
+    state.spores.forEach(spore => {
+      spore.phase += dt * spore.drift;
+      spore.turnTimer -= dt;
+
+      if (spore.turnTimer <= 0) {
+        spore.targetDirection += (Math.random() - .5) * 1.1;
+        spore.targetDirection = Math.max(-1, Math.min(1, spore.targetDirection));
+        spore.turnTimer = .8 + Math.random() * 2.8;
+        spore.speed = spore.minSpeed + Math.random() * (spore.maxSpeed - spore.minSpeed);
+      }
+
+      spore.direction += (spore.targetDirection - spore.direction) * dt * .32;
+      spore.vx += (spore.direction * spore.speed - spore.vx) * dt * 1.15;
+      spore.vy += (Math.sin(spore.phase * .73) * spore.speed * .22 - spore.vy) * dt * .7;
+
+      spore.x += spore.vx * dt + Math.sin(spore.phase) * spore.drift * 2.2 * dt;
+      spore.y += spore.vy * dt + Math.cos(spore.phase * .55) * spore.drift * 1.1 * dt;
+
+      if (spore.x < -16) spore.x = BASE_W + 16;
+      if (spore.x > BASE_W + 16) spore.x = -16;
+      if (spore.y < 62) spore.y = 548;
+      if (spore.y > 552) spore.y = 68;
+    });
   }
 
   function lockReading() {
@@ -331,7 +357,7 @@
     ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(350, 0); ctx.lineTo(228, 558); ctx.lineTo(78, 558); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    for (let x = 145; x < 1200; x += 190) {
+    for (let x = 145, i = 0; x < 1200; x += 190, i++) {
       ctx.fillStyle = "rgba(88,126,103,.24)";
       ctx.fillRect(x - 24, 272, 2, 286);
       ctx.fillStyle = "#b9a873";
@@ -520,6 +546,33 @@
     });
   }
 
+  function drawSpores() {
+    state.spores.forEach(spore => {
+      const flicker = .72 + Math.sin(state.time * 1.8 + spore.phase) * .28;
+      ctx.save();
+      ctx.translate(spore.x, spore.y);
+      ctx.rotate(spore.phase * spore.rotationSpeed);
+
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, spore.size * 4.5);
+      glow.addColorStop(0, `rgba(239,248,196,${spore.opacity * flicker * .9})`);
+      glow.addColorStop(.28, `rgba(220,239,173,${spore.opacity * flicker * .45})`);
+      glow.addColorStop(1, "rgba(220,239,173,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, spore.size * 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = spore.opacity * flicker;
+      ctx.shadowColor = "rgba(227,245,181,.95)";
+      ctx.shadowBlur = spore.glow;
+      ctx.fillStyle = spore.direction > 0 ? "#eef3c7" : "#d8e9b2";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, spore.size * 1.15, spore.size * .62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
   function drawMeasurementRail(rail) {
     const { x, leftBound, rightBound, top, bottom } = rail;
 
@@ -604,6 +657,7 @@
     drawScientificEquipment();
     drawPlayer();
     drawEffects();
+    drawSpores();
     drawHUD();
 
     if (state.mode === "finished") {
@@ -673,6 +727,35 @@
     lockReading();
   });
 
+  function createSpore(index = 0) {
+    const direction = Math.random() > .5 ? 1 : -1;
+    const speed = 2.5 + Math.random() * 7;
+    return {
+      x: Math.random() * BASE_W,
+      y: 82 + Math.random() * 466,
+      vx: speed * direction,
+      vy: -2 + Math.random() * 4,
+      direction,
+      targetDirection: direction,
+      speed,
+      minSpeed: 2.2 + Math.random() * 1.8,
+      maxSpeed: 7 + Math.random() * 6,
+      size: 1.1 + Math.random() * 3.6,
+      opacity: .16 + Math.random() * .58,
+      phase: Math.random() * Math.PI * 2,
+      drift: .45 + Math.random() * 1.35,
+      glow: 5 + Math.random() * 10,
+      turnTimer: .5 + Math.random() * 2.5,
+      rotationSpeed: -0.8 + Math.random() * 1.6,
+      index
+    };
+  }
+
+  function initializeSpores(count = 54) {
+    state.spores = Array.from({ length: count }, (_, index) => createSpore(index));
+  }
+
   resize();
+  initializeSpores();
   requestAnimationFrame(loop);
 })();
